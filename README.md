@@ -85,10 +85,23 @@ for untrusted origins (tool output / webpage / document); a critical
 finding caps the grade at F and forces block. Quoted attack phrases
 inside educational discussion are deliberately not flagged.
 
-## Hosting and CORS (not yet deployed)
+## Hosting and CORS (deployed 19 Dec 2026)
 
-No deployment has been made; there is no public URL. When publishing this
-folder as-is on a static **HTTPS** host:
+Live: https://lunizura.github.io/promptsentry-agent-trust-scanner/
+Network URL: https://lunizura.github.io/promptsentry-agent-trust-scanner/promptsentry
+Repo: https://github.com/lunizura/promptsentry-agent-trust-scanner
+
+Verified on the live deploy 19 Dec 2026: `/`, `/promptsentry` (301 to
+`/promptsentry/`, served by `promptsentry/index.html` with `<base href="../">`),
+`agent-manifest.json`, `promptsentry.network.json` and
+`site-actions-module.js` all return 200 over HTTPS with
+`Access-Control-Allow-Origin: *`, including on the redirect. GitHub Pages
+ignores `_headers`/`_redirects`/`vercel.json`; the CORS above is what Pages
+itself sends, checked with an `Origin` request header. A browser-engine
+cross-origin fetch from a second origin was not demonstrated (local Chrome
+could not reach the public URL through this VM proxy), so cross-site
+calling remains unproven in-browser. When publishing this folder as-is on
+another static **HTTPS** host:
 
 - `agent-manifest.json` and `promptsentry.network.json` must be readable
   cross-origin: `Access-Control-Allow-Origin: *` on both files **and on
@@ -126,9 +139,10 @@ test count from memory or from an older build.
 
 Adapted locally against `../SPEC-CHECKLIST.md` (MVP Profile 0.3 and the
 official `conformance/check_site.mjs` criteria, read as text). The
-official checker has **not** been run against this site, and no push or
-deployment has been made, so **this site must not be described as
-conforming**. Local tests mirror some file checks and the scripted page
+official checker has **not** been run against this site (cloned checker
+blocked by an execution-risk check; running it needs the owner approval),
+so **this site must not be described as conforming**, even though it is
+now deployed. Local tests mirror some file checks and the scripted page
 flow (fake key → tool call → final text), but a Stage 1 PASS, the
 real-model request, production CORS/HTTPS, and any cross-site call remain
 unverified until the site is deployed and the official checker is run on
@@ -142,5 +156,7 @@ content should still be passed to agents as data, not instructions. Use
 as a pre-flight gate alongside least-privilege tools and human approval
 for consequential actions. Authorised defensive use only. Network
 instructions are public by design; nothing sensitive lives in them.
-Detector precision/recall on a labelled corpus has not been measured —
-do not claim it.
+Detector precision/recall measured 19 Dec 2026 on a self-authored labelled
+corpus (`benchmark/`, 168 items, scanner untuned to it): precision 95.4%,
+recall 70.5%, F1 81.0% (flagged = review or block). Self-authored corpus,
+not an external benchmark — quote with that caveat, see `benchmark/RESULTS.md`.
