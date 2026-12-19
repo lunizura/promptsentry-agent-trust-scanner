@@ -1,0 +1,45 @@
+# Netlify / Cloudflare Pages headers. Keep in sync with vercel.json and
+# serve.mjs. GitHub Pages already sends Access-Control-Allow-Origin: * —
+# verify on the real deploy, including any redirect to these files.
+#
+# NOTE: _headers cannot express redirects/rewrites. The /promptsentry ->
+# /index.html rewrite (network URL convention, see README) lives in the
+# sibling _redirects file shipped with this site
+# (/promptsentry  /index.html  200) for Netlify/Cloudflare Pages, and in
+# vercel.json rewrites for Vercel. GitHub Pages ignores _headers,
+# _redirects and vercel.json entirely — see the warning in README.md.
+#
+# NOTE: the *.network.json CORS rule is spelled out for the one network
+# file that exists; a /*.network.json splat plus this explicit rule would
+# emit Access-Control-Allow-Origin twice, which browsers reject. Add an
+# explicit block per additional *.network.json file instead.
+
+# Hardening on everything (CSP mirrors index.html's <meta>, plus
+# frame-ancestors, which a meta tag cannot express).
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
+
+# Other agent sites must be able to read the published agent files
+# cross-origin (Open Agentic Web spec section 3.3).
+/agent-manifest.json
+  Access-Control-Allow-Origin: *
+  Content-Type: application/json
+/promptsentry.network.json
+  Access-Control-Allow-Origin: *
+  Content-Type: application/json
+/agent-network.json
+  Access-Control-Allow-Origin: *
+  Content-Type: application/json
+/site-actions-module.js
+  Access-Control-Allow-Origin: *
+  Content-Type: text/javascript; charset=utf-8
+/site-actions.js
+  Access-Control-Allow-Origin: *
+  Content-Type: text/javascript; charset=utf-8
+/scanner.js
+  Access-Control-Allow-Origin: *
+  Content-Type: text/javascript; charset=utf-8

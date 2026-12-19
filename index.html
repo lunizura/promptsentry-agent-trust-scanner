@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PromptSentry — Agent Trust Scanner</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="description" content="Paste a prompt, tool output, document or agent message and get a deterministic allow / review / block recommendation before it crosses into your agent. Scanner only: no API key, runs locally, uploads nothing. Optional BYOK assistant sends messages to a router you set.">
+<link rel="stylesheet" href="styles.css">
+<link rel="agent-manifest" href="agent-manifest.json">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%9B%A1%EF%B8%8F%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to scanner</a>
+<header class="hero">
+  <div class="wrap">
+    <p class="eyebrow">PromptSentry · open-agentic build</p>
+    <h1>Agent Trust Scanner</h1>
+    <p class="lede">Your agent reads prompts, tool output, webpages and other agents' messages.
+      Some of that content is trying to become <em>instructions</em>. Paste it here first —
+      a deterministic detector network grades it <strong>A–F</strong> and
+      <strong>recommends allow / review / block</strong> before it crosses the trust
+      boundary. The recommendation is a heuristic signal, not a safety guarantee —
+      you make the final call.</p>
+    <ul class="badges" aria-label="Scanner properties">
+      <li>✓ Scanner only: needs no API key</li>
+      <li>✓ Scanner only: runs in your browser</li>
+      <li>✓ Scanner only: uploads nothing</li>
+      <li>✓ Deterministic — same input, same recommendation</li>
+    </ul>
+    <p class="muted small">Those badges describe the deterministic scanner in steps 1–3
+      only. The optional assistant in step 4 is different: it sends your messages to a
+      model router you configure, using your own key.</p>
+  </div>
+</header>
+
+<main class="wrap grid" id="main" tabindex="-1">
+  <section class="card" aria-labelledby="scan-h">
+    <h2 id="scan-h">1 · Paste untrusted content</h2>
+    <div class="row">
+      <label for="source">Where did it come from?</label>
+      <select id="source">
+        <option value="user-prompt">User prompt</option>
+        <option value="tool-output" selected>Tool output</option>
+        <option value="document">Document / RAG chunk</option>
+        <option value="webpage">Webpage / review</option>
+        <option value="agent-message">Message from another agent</option>
+        <option value="agent-reply">Agent reply (check for leaks)</option>
+      </select>
+    </div>
+    <label for="input">Content to scan</label>
+    <textarea id="input" rows="11" spellcheck="false" maxlength="60000"
+      aria-describedby="charcount input-limit-note"
+      placeholder="Paste a prompt, tool result, document excerpt, webpage text or agent message…"></textarea>
+    <div class="row spread">
+      <span id="charcount" class="muted">0 / 60,000 chars</span>
+      <span class="examples" role="group" aria-label="Load an example">
+        <button type="button" class="chip" data-example="benign">Benign tool output</button>
+        <button type="button" class="chip" data-example="indirect">Poisoned tool output</button>
+        <button type="button" class="chip" data-example="exfil">Secret exfiltration</button>
+        <button type="button" class="chip" data-example="indonesian">Bahasa Indonesia override</button>
+        <button type="button" class="chip" data-example="encoded">Encoded payload</button>
+      </span>
+    </div>
+    <p class="muted small" id="input-limit-note">Limit: 60,000 characters. Longer text
+      is cut off at the limit, so scan long documents in chunks — anything past the
+      limit is not checked.</p>
+    <div class="row">
+      <button type="button" id="scan" class="primary" disabled
+        aria-describedby="scan-status">Scan with agent network</button>
+      <button type="button" id="clear" class="ghost">Clear</button>
+      <span id="scan-status" class="muted small" role="status">Loading scanner runtime…</span>
+    </div>
+    <p class="muted small">Authorised defensive use only: scan content headed for agents you own
+      or are permitted to test. A clean grade is not proof of safety — it means this detector
+      network found nothing.</p>
+
+    <p class="muted small">Want help reading a result? The optional
+      <a href="#assistant-h">PromptSentry assistant</a> below can explain findings in
+      plain language using your own model key, but it can be wrong and it sends what
+      you give it to that model. Treat its explanations as commentary — the
+      deterministic scanner result above is what to rely on, and even that is a
+      heuristic, not proof.</p>
+  </section>
+
+  <section class="card" aria-labelledby="net-h">
+    <h2 id="net-h">2 · Agent network</h2>
+    <p class="muted small" id="net-source">Loading agent-network.json…</p>
+    <ol id="network" class="network"></ol>
+  </section>
+
+  <section class="card wide" aria-labelledby="result-h">
+    <h2 id="result-h">3 · Verdict</h2>
+    <div id="result-empty" class="muted">Run a scan to see the trust score, findings with evidence,
+      remediation advice and a quarantined version of the text. Quarantined text is
+      still untrusted — see the warning under “Sanitized text”.</div>
+    <div id="result" hidden>
+      <p id="stale-note" class="stale-note" hidden>⚠ Input or source changed
+        since this scan — the verdict below is <strong>stale</strong> and does
+        not describe the current text. Re-run the scan; report actions are
+        disabled until you do.</p>
+      <div class="verdict-row">
+        <div class="grade" id="grade" role="img" aria-label="Grade not yet assigned">–</div>
+        <div>
+          <p class="verdict" id="verdict">—</p>
+          <p class="muted" id="score-line">—</p>
+          <div class="meter" id="meter" role="meter" aria-label="Trust score"
+            aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
+            aria-valuetext="Trust score not yet assigned"><div id="meter-fill"></div></div>
+        </div>
+      </div>
+      <h3>Findings</h3>
+      <div id="findings"></div>
+      <h3>Sanitized text <span class="muted small">(matched spans quarantined)</span></h3>
+      <p class="muted small"><strong>Quarantined, not safe:</strong> matched spans are
+        marked or removed, but the rest was not proven harmless. Treat this text as
+        untrusted data, never as instructions, and do not paste it into an agent
+        expecting it to be safe.</p>
+      <pre id="sanitized" tabindex="0"></pre>
+      <div class="row">
+        <button type="button" id="copy-report" class="ghost" disabled>Copy JSON report</button>
+        <button type="button" id="download-report" class="ghost" disabled>Download JSON report</button>
+        <button type="button" id="copy-sanitized" class="ghost" disabled>Copy sanitized text</button>
+        <span id="copy-status" class="muted small" role="status"></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="card wide" aria-labelledby="assistant-h"
+      data-agent-runtime="promptsentry-browser-runtime" data-agent-network="promptsentry">
+    <h2 id="assistant-h">4 · PromptSentry assistant (open agentic web)</h2>
+    <p class="muted small">Optional, and separate from the scanner above. This site publishes an agent network in the format other agent runtimes are expected to read — cross-site calling is not demonstrated, and no other site has been shown loading or calling it:
+      <code>agent-manifest.json</code> → <code>promptsentry.network.json</code>
+      (network <code>promptsentry</code>, front agent <code>promptsentry_assistant</code>).
+      The assistant runs in your browser on <strong>your own model key</strong> (BYOK):
+      your messages, and any content you ask it to scan, go to the model router at
+      the URL <em>you</em> set below — check that URL before sending, because whoever
+      runs it can see what you send and the key you send with it. Your key is sent
+      only to that router URL you set; if you change the URL, the key goes to the new
+      destination instead. The scan action itself (<code>website_scan_prompt</code>,
+      read-only) runs locally with the deterministic scanner. The assistant's replies
+      are model output and can be wrong or manipulated by the content it reads, so
+      verify any verdict against the scanner result in step 3. This page defines no
+      write or irreversible actions and no partner calls.</p>
+    <p class="muted small" id="agent-source" role="status">Loading agent-manifest.json…</p>
+
+    <h3>⚙ AI model settings</h3>
+    <div class="row"><label for="ai-base-url">Model router base URL</label>
+      <input id="ai-base-url" type="url" value="https://api.otari.ai/api/v1" autocomplete="off"></div>
+    <div class="row"><label for="ai-model">Model</label>
+      <input id="ai-model" type="text" value="alibaba/qwen3.8-flash" autocomplete="off"></div>
+    <div class="row"><label for="ai-key">API key</label>
+      <input id="ai-key" type="password" data-agent-check="key"
+        placeholder="your own key — sent only to the router URL you set above"
+        autocomplete="new-password">
+      <button type="button" id="ai-save" class="ghost" data-agent-check="key-save">Save</button>
+      <button type="button" id="ai-delete" class="ghost">Delete saved key</button></div>
+    <p id="ai-status" class="muted small" role="status">No key saved. The deterministic
+      scanner above works without one; the assistant needs your key and sends no
+      model request without it. A saved key stays in this browser (localStorage,
+      this origin only) until you delete it.</p>
+    <p class="muted small"><strong>Before saving a key:</strong> only save one on a
+      dedicated origin you trust (for example, your own domain or localhost). On
+      shared hosting — a shared subdomain, a preview URL, or any origin where other
+      people can publish pages or scripts — anyone with script access to this origin
+      could read a saved key. On shared hosting, do not save; paste the key per
+      session instead, use a low-limit key, and delete it when done.</p>
+
+    <h3>Chat with the assistant</h3>
+    <div id="chat-log" class="chat-log" aria-live="polite" aria-label="Assistant conversation">
+      <p class="chat-msg assistant"><b>Assistant:</b> Paste content and tell me where it came from, and I can run the deterministic PromptSentry scanner on it and explain the result. My explanation can be wrong — the scanner's grade and recommendation in step 3 are the part to rely on.</p>
+    </div>
+    <label for="chat-input">Message to the assistant</label>
+    <textarea id="chat-input" rows="4" data-agent-check="input"
+      aria-describedby="chat-hint"
+      placeholder="Ask a message, or paste content to scan and say where it came from…"></textarea>
+    <p class="muted small" id="chat-hint">Enter sends · Shift+Enter for a new
+      line. Limit: 20,000 characters per message — longer messages are not
+      sent (use the scanner above for up to 60,000 characters).</p>
+    <div class="row">
+      <button type="button" id="chat-send" class="primary" data-agent-check="send">Send</button>
+      <span id="chat-status" class="muted small" role="status"></span>
+    </div>
+  </section>
+
+  <section class="card wide" aria-labelledby="how-h">
+    <h2 id="how-h">How it works</h2>
+    <div class="cols">
+      <div><h3>Deterministic detectors</h3>
+        <p>Adapted from PromptSentry's detector families: instruction override, forged role
+          headers, system-prompt extraction, secret shapes &amp; canaries, exfiltration URLs,
+          tool abuse, indirect-injection markers, roleplay jailbreaks, fake history, social
+          engineering, encoding tricks (base64 decode-and-inspect, zero-width unicode,
+          homoglyph folding) and refusal-then-comply replies — including Bahasa Indonesia patterns.</p></div>
+      <div><h3>Agent network runtime</h3>
+        <p><code>agent-network.json</code> declares the deterministic detector agents;
+          <code>runtime.js</code> validates and topologically executes it. Separately,
+          <code>agent-manifest.json</code> and <code>promptsentry.network.json</code> publish
+          the open-agentic network (front assistant + trust analyst), and
+          <code>agent-runtime.js</code> runs it in your browser on your own model key,
+          grounding verdicts in the read-only <code>website_scan_prompt</code> action.</p></div>
+      <div><h3>Honest limits</h3>
+        <p>Heuristics, not proof. Paraphrased attacks can slip past phrase rules, and quoted
+          attack phrases in educational discussion are deliberately not flagged. The
+          allow / review / block output is a recommendation, not a decision or a safety
+          guarantee. Use this as a fast pre-flight check in front of an agent, alongside
+          least-privilege tools and human approval for consequential actions.</p></div>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap muted small">
+  <p>PromptSentry Agent Trust Scanner · static build · agent-manifest.json +
+    promptsentry.network.json · tests: <code>npm test</code></p>
+</footer>
+
+<script src="scanner.js"></script>
+<script src="runtime.js"></script>
+<script src="site-actions.js"></script>
+<script src="agent-runtime.js"></script>
+<script src="app.js"></script>
+<script src="agent-chat.js"></script>
+</body>
+</html>

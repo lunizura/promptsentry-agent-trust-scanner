@@ -1,0 +1,10 @@
+{
+  "description": "PromptSentry agent trust scanner + open-agentic BYOK assistant. Static, no dependencies; deterministic scanner needs no API key.",
+  "name": "promptsentry-agent-trust-scanner-site",
+  "private": true,
+  "scripts": {
+    "serve": "node serve.mjs --port 8080",
+    "test": "node --test tests/scanner.test.js tests/conformance.test.mjs"
+  },
+  "version": "1.0.0"
+}

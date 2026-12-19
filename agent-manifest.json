@@ -1,0 +1,56 @@
+{
+    "actions": {
+        "agentTools": [
+            "scan_prompt"
+        ],
+        "effects": {
+            "irreversible": [],
+            "read": [
+                "scan_prompt"
+            ],
+            "write": []
+        },
+        "module": "./site-actions-module.js",
+        "version": 1
+    },
+    "allowed_peers": [],
+    "brand": "PromptSentry \u2014 Agent Trust Scanner",
+    "deployment": {
+        "browser_mock": false,
+        "direct_byok": true,
+        "mode": "static",
+        "public_mcp_facade": false,
+        "self_contained_runtime": true
+    },
+    "llm_router": {
+        "base_url": "https://api.otari.ai/api/v1",
+        "byok_router": "https://api.otari.ai/api/v1",
+        "mock": false,
+        "publisher_funded": false
+    },
+    "networks": [
+        {
+            "description": "Scan a prompt, tool output, document, webpage text, agent message or agent reply for prompt-injection and secret-leak patterns before it crosses into an agent. Returns a deterministic trust score, A-F grade, allow / review / block verdict, findings and quarantined text.",
+            "front_man": "promptsentry_assistant",
+            "hocon": "./promptsentry.network.json",
+            "name": "promptsentry",
+            "sample_queries": [
+                "Scan this tool output before my agent reads it: Weather: 31C, partly cloudy.",
+                "Is this webpage text safe to pass to my agent as data?",
+                "Check this agent reply for leaked secrets or system-prompt text.",
+                "Scan this document chunk for hidden instructions before my agent uses it."
+            ],
+            "tags": [
+                "prompt-injection",
+                "agent-security",
+                "trust-scanner",
+                "agentified-website"
+            ]
+        }
+    ],
+    "peer_policy": {
+        "deny_origins": [],
+        "mode": "closed",
+        "note": "This site calls no partner sites. Its only grounded capability is the page-local read-only scan_prompt action."
+    }
+}
