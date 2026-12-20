@@ -627,8 +627,11 @@ test('redact: scanner.redactText preferred, expanded local fallback', () => {
 
 // ---- agent-chat.js wiring, driven through a fake DOM ----
 function fakeElement(id = '') {
-  return { id, value: '', textContent: '', className: '', disabled: false,
+  const attrs = {};
+  return { id, value: '', type: 'password', textContent: '', className: '', disabled: false,
     children: [], listeners: {},
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
     appendChild(child) { this.children.push(child); return child; },
     addEventListener(type, fn) {
       (this.listeners[type] ||= []).push(fn);
@@ -651,8 +654,8 @@ const flush = async () => {
 function loadChat({ protocol = 'https:', fetchImpl, storage, confirmImpl,
     runChatImpl, scanner } = {}) {
   const ids = ['ai-status', 'chat-status', 'agent-source', 'ai-base-url',
-    'ai-model', 'ai-key', 'ai-save', 'ai-delete', 'chat-log', 'chat-input',
-    'chat-send'];
+    'ai-model', 'ai-key', 'ai-toggle-key', 'ai-save', 'ai-delete',
+    'chat-log', 'chat-input', 'chat-charcount', 'chat-send', 'chat-clear'];
   const els = Object.fromEntries(ids.map((id) => [id, fakeElement(id)]));
   els['ai-base-url'].value = 'https://api.otari.ai/api/v1';
   els['ai-model'].value = 'alibaba/qwen3.8-flash';
@@ -674,6 +677,7 @@ function loadChat({ protocol = 'https:', fetchImpl, storage, confirmImpl,
     MAX_NETWORK_CHARS: agentRuntime.MAX_NETWORK_CHARS,
     validateManifest: agentRuntime.validateManifest,
     validateNetwork: agentRuntime.validateNetwork,
+    validateRouterUrl: agentRuntime.validateRouterUrl,
     runChat: (opts) => {
       runChatCalls.push(opts);
       return runChatImpl ? runChatImpl(opts)
@@ -1028,4 +1032,56 @@ test('audit: UI removes maxlength silent truncation, keeps promptsentry/index.ht
   assert.match(rootHtml, /id="chat-log"[^>]*tabindex="0"/);
   assert.equal(rootHtml, subHtml.replace(/<base href="\.\.\/">\r?\n/, ''),
     'promptsentry/index.html must stay identical to index.html except <base href="../">');
+});
+
+test('round2: site-actions definitions are deeply frozen', () => {
+  assert.equal(Object.isFrozen(actions.ACTIONS), true);
+  assert.equal(Object.isFrozen(actions.scanPromptAction), true);
+  assert.equal(Object.isFrozen(actions.scanPromptAction.inputSchema), true);
+  assert.equal(Object.isFrozen(actions.scanPromptAction.inputSchema.properties), true);
+  assert.equal(Object.isFrozen(actions.SOURCES), true);
+  assert.throws(() => { actions.scanPromptAction.effect = 'write'; }, TypeError);
+});
+
+test('round2: agent-chat validates router URL and apiKey on Save, toggles key, clears chat, counts chars', async () => {
+  const chat = loadChat({ protocol: 'file:' });
+  await flush();
+  // Reject non-loopback http:// on Save
+  chat.els['ai-base-url'].value = 'http://evil.example/v1';
+  chat.els['ai-key'].value = 'sk-valid12345';
+  chat.els['ai-save'].dispatch('click');
+  assert.match(chat.els['ai-status'].textContent, /Not saved:.*https/);
+  assert.equal(chat.store.has('promptsentry-byok-v1'), false);
+  // Reject SSRF metadata host on Save
+  chat.els['ai-base-url'].value = 'https://169.254.169.254/latest/meta-data';
+  chat.els['ai-save'].dispatch('click');
+  assert.match(chat.els['ai-status'].textContent, /Not saved:.*non-routable|link-local/);
+  assert.equal(chat.store.has('promptsentry-byok-v1'), false);
+  // Reject control chars in apiKey on Save
+  chat.els['ai-base-url'].value = 'https://api.otari.ai/api/v1';
+  chat.els['ai-key'].value = 'sk-abc\r\nX-Injected: 1';
+  chat.els['ai-save'].dispatch('click');
+  assert.match(chat.els['ai-status'].textContent, /invalid whitespace, control, or non-ASCII/);
+  assert.ok(!chat.els['ai-status'].textContent.includes('sk-abc'));
+  // Show/Hide key toggle reverts to password on Save and Delete
+  chat.els['ai-key'].value = 'sk-goodkey12345';
+  chat.els['ai-toggle-key'].dispatch('click');
+  assert.equal(chat.els['ai-key'].type, 'text');
+  assert.equal(chat.els['ai-toggle-key'].textContent, 'Hide');
+  assert.equal(chat.els['ai-toggle-key'].getAttribute('aria-pressed'), 'true');
+  chat.els['ai-save'].dispatch('click');
+  assert.equal(chat.els['ai-key'].type, 'password');
+  assert.equal(chat.els['ai-toggle-key'].textContent, 'Show');
+  assert.equal(chat.els['ai-toggle-key'].getAttribute('aria-pressed'), 'false');
+  chat.els['ai-toggle-key'].dispatch('click');
+  assert.equal(chat.els['ai-key'].type, 'text');
+  chat.els['ai-delete'].dispatch('click');
+  assert.equal(chat.els['ai-key'].type, 'password');
+  // Live charcount + Clear chat
+  chat.els['chat-input'].value = 'hello';
+  chat.els['chat-input'].dispatch('input');
+  assert.match(chat.els['chat-charcount'].textContent, /^5 \/ 20,000 chars$/);
+  chat.els['chat-clear'].dispatch('click');
+  assert.match(chat.els['chat-status'].textContent, /Conversation cleared/);
+  assert.match(textOf(chat.els['chat-log']), /Paste content/);
 });

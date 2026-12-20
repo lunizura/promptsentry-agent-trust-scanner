@@ -41,8 +41,8 @@ textarea:focus-visible,pre:focus-visible,[tabindex]:focus-visible{
   text-decoration:none;transition:top .15s ease}
 .skip-link:focus-visible{top:0}
 .sr{width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-#charcount.warn{color:var(--warn);font-weight:700}
-#charcount.limit{color:var(--bad);font-weight:700}
+#charcount.warn,#chat-charcount.warn{color:var(--warn);font-weight:700}
+#charcount.limit,#chat-charcount.limit{color:var(--bad);font-weight:700}
 button:disabled{opacity:.55;cursor:not-allowed}
 a{color:var(--accent)}
 button{font:inherit;cursor:pointer;border-radius:9px;padding:10px 16px;border:1px solid var(--border)}

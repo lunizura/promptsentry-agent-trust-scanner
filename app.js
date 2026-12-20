@@ -152,6 +152,13 @@
     updateCount();
     markStale();
   });
+  input.addEventListener('keydown', function (event) {
+    if (event.isComposing || event.keyCode === 229) return;
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !$('scan').disabled) {
+      event.preventDefault();
+      $('scan').click();
+    }
+  });
   $('source').addEventListener('change', markStale);
 
   document.querySelectorAll('[data-example]').forEach(function (btn) {

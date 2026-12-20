@@ -418,7 +418,14 @@
     execute: scanPrompt
   };
 
-  var ACTIONS = [scanPromptAction];
+  Object.freeze(SOURCES);
+  Object.freeze(scanPromptAction.inputSchema.properties.text);
+  Object.freeze(scanPromptAction.inputSchema.properties.source);
+  Object.freeze(scanPromptAction.inputSchema.properties);
+  Object.freeze(scanPromptAction.inputSchema.required);
+  Object.freeze(scanPromptAction.inputSchema);
+  Object.freeze(scanPromptAction);
+  var ACTIONS = Object.freeze([scanPromptAction]);
 
   function registerActions(registry) {
     if (!registry || typeof registry.register !== 'function') {

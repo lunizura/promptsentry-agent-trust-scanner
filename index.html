@@ -66,7 +66,7 @@
       Longer text is not silently dropped: the scanner inspects the first and last halves
       (head + tail, 60,000 characters total), adds an <code>input-truncated</code> finding,
       and floors the recommendation to at least <strong>review</strong> so an unscanned
-      middle can never pass clean.</p>
+      middle can never pass clean. Shortcut: <code>Ctrl+Enter</code> / <code>⌘+Enter</code> scans.</p>
     <div class="row">
       <button type="button" id="scan" class="primary" disabled
         aria-describedby="scan-status">Scan with agent network</button>
@@ -155,6 +155,7 @@
       <input id="ai-key" type="password" data-agent-check="key"
         placeholder="your own key — sent only to the router URL you set above"
         autocomplete="new-password">
+      <button type="button" id="ai-toggle-key" class="ghost" aria-pressed="false" aria-controls="ai-key">Show</button>
       <button type="button" id="ai-save" class="ghost" data-agent-check="key-save">Save</button>
       <button type="button" id="ai-delete" class="ghost">Delete saved key</button></div>
     <p id="ai-status" class="muted small" role="status">No key saved. The deterministic
@@ -176,11 +177,13 @@
     <textarea id="chat-input" rows="4" data-agent-check="input"
       aria-describedby="chat-hint"
       placeholder="Ask a message, or paste content to scan and say where it came from…"></textarea>
-    <p class="muted small" id="chat-hint">Enter sends · Shift+Enter for a new
-      line. Limit: 20,000 characters per message — longer messages are not
-      sent (use the scanner above for up to 60,000 characters).</p>
+    <div class="row spread">
+      <span id="chat-charcount" class="muted small">0 / 20,000 chars</span>
+      <span class="muted small" id="chat-hint">Enter sends · Shift+Enter for a new line. Limit: 20,000 chars (scanner above handles 60,000).</span>
+    </div>
     <div class="row">
       <button type="button" id="chat-send" class="primary" data-agent-check="send">Send</button>
+      <button type="button" id="chat-clear" class="ghost">Clear chat</button>
       <span id="chat-status" class="muted small" role="status"></span>
     </div>
   </section>

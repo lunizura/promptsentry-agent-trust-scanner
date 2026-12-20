@@ -52,7 +52,44 @@
   }
   function updateSendEnabled() {
     $('chat-send').disabled = busy || !canSend();
+    var clr = $('chat-clear');
+    if (clr) clr.disabled = busy;
   }
+  function resetKeyVisibility() {
+    var field = $('ai-key');
+    var btn = $('ai-toggle-key');
+    if (field) field.type = 'password';
+    if (btn) {
+      btn.textContent = 'Show';
+      btn.setAttribute('aria-pressed', 'false');
+    }
+  }
+  function updateChatCount() {
+    var cc = $('chat-charcount');
+    var inp = $('chat-input');
+    if (!cc || !inp) return;
+    var n = (inp.value || '').length;
+    cc.className = 'muted small';
+    var msg = n.toLocaleString('en-US') + ' / ' + MAX_MESSAGE_CHARS.toLocaleString('en-US') + ' chars';
+    if (n > MAX_MESSAGE_CHARS) {
+      cc.className = 'muted small limit';
+      msg += ' — over limit (not sent)';
+    } else if (n >= MAX_MESSAGE_CHARS * 0.9) {
+      cc.className = 'muted small warn';
+      msg += ' — approaching limit';
+    }
+    cc.textContent = msg;
+  }
+  function validateRouterForUi(baseUrl) {
+    if (typeof runtime.validateRouterUrl === 'function') {
+      return runtime.validateRouterUrl(baseUrl, 'Model router URL');
+    }
+    return originOf(baseUrl) ? null : 'Model router URL must be a valid http(s) URL';
+  }
+  function isValidApiKeyChars(key) {
+    return !/[\x00-\x20\x7f-\uffff]/.test(key);
+  }
+  var INITIAL_GREETING = "Paste content and tell me where it came from, and I can run the deterministic PromptSentry scanner on it and explain the result. My explanation can be wrong — the scanner's grade and recommendation in step 3 are the part to rely on.";
   function originOf(value) {
     try {
       var url = new URL(String(value || '').trim());
@@ -153,6 +190,15 @@
   $('ai-save').addEventListener('click', function () {
     var settings = { baseUrl: $('ai-base-url').value.trim(),
       model: $('ai-model').value.trim(), apiKey: $('ai-key').value.trim() };
+    var urlError = settings.baseUrl ? validateRouterForUi(settings.baseUrl) : (settings.apiKey ? 'Model router URL is required.' : null);
+    if (urlError) {
+      setStatus('Not saved: ' + urlError + '.');
+      return;
+    }
+    if (settings.apiKey && !isValidApiKeyChars(settings.apiKey)) {
+      setStatus('Not saved: API key contains invalid whitespace, control, or non-ASCII characters.');
+      return;
+    }
     var origin = originOf(settings.baseUrl);
     if (settings.apiKey && !origin) {
       setStatus('Not saved: the model router address is not a valid ' +
@@ -185,6 +231,7 @@
     boundOrigin = origin;
     pendingKeyOrigin = null;
     prevKeyValue = $('ai-key').value;
+    resetKeyVisibility();
     setStatus(settings.apiKey
       ? 'Saved. Your key stays in this browser (this origin only), is ' +
         'bound to ' + origin + ', and is sent only there when you ' +
@@ -205,6 +252,7 @@
       $('ai-key').value = '';
       pendingKeyOrigin = null;
       prevKeyValue = '';
+      resetKeyVisibility();
       setStatus('Could not delete the saved key from this browser. ' +
         'The field is cleared for this tab, but the saved copy may ' +
         'still be stored and reappear on reload.');
@@ -217,6 +265,7 @@
     boundOrigin = null;
     pendingKeyOrigin = null;
     prevKeyValue = '';
+    resetKeyVisibility();
     setStatus(hadSaved
       ? 'Saved key deleted from this browser.'
       : 'No saved key was stored in this browser; the field is cleared.');
@@ -465,10 +514,16 @@
       return; // input left untouched
     }
     var apiKey = $('ai-key').value.trim();
-    if (apiKey && !originOf($('ai-base-url').value)) {
-      setChatStatus('The model router address is not a valid http(s) ' +
-        'URL. Fix it in AI model settings; your message was not sent.');
-      return; // input left untouched
+    if (apiKey) {
+      var sendUrlError = validateRouterForUi($('ai-base-url').value.trim());
+      if (sendUrlError) {
+        setChatStatus(sendUrlError + '. Fix it in AI model settings; your message was not sent.');
+        return; // input left untouched
+      }
+      if (!isValidApiKeyChars(apiKey)) {
+        setChatStatus('API key contains invalid whitespace, control, or non-ASCII characters. Your message was not sent.');
+        return; // input left untouched
+      }
     }
     var warnings = [];
     var originWarning = originChangeWarning(apiKey);
@@ -483,6 +538,7 @@
     busy = true;
     updateSendEnabled();
     input.value = '';
+    updateChatCount();
     var displayMessage = apiKey && apiKey.length >= 4
       ? message.split(apiKey).join('[REDACTED]') : message;
     addMessage('user', displayMessage);
@@ -529,7 +585,7 @@
           : ''));
     }).catch(function (err) {
       addMessage('assistant', err.message, 'error');
-      if (!input.value) input.value = rawInput; // restore for retry/edit
+      if (!input.value) { input.value = rawInput; updateChatCount(); } // restore for retry/edit
       setChatStatus('Assistant did not run; your message was restored. ' +
         'The deterministic scanner above still works.');
     }).finally(function () {
@@ -539,6 +595,28 @@
     });
   }
 
+  var toggleKeyBtn = $('ai-toggle-key');
+  if (toggleKeyBtn) {
+    toggleKeyBtn.addEventListener('click', function () {
+      var field = $('ai-key');
+      var showing = field.type === 'text';
+      field.type = showing ? 'password' : 'text';
+      toggleKeyBtn.textContent = showing ? 'Show' : 'Hide';
+      toggleKeyBtn.setAttribute('aria-pressed', showing ? 'false' : 'true');
+    });
+  }
+  var chatClearBtn = $('chat-clear');
+  if (chatClearBtn) {
+    chatClearBtn.addEventListener('click', function () {
+      if (busy) return;
+      history = [];
+      var log = $('chat-log');
+      log.textContent = '';
+      addMessage('assistant', INITIAL_GREETING);
+      setChatStatus('Conversation cleared.');
+    });
+  }
+  $('chat-input').addEventListener('input', updateChatCount);
   $('chat-send').addEventListener('click', send);
   $('chat-input').addEventListener('keydown', function (event) {
     if (event.isComposing || event.keyCode === 229) return; // IME composition
@@ -552,6 +630,7 @@
   if (location.protocol === 'http:' || location.protocol === 'https:') {
     $('chat-send').disabled = true;
   }
+  updateChatCount();
   loadSettings();
   loadPublished();
 })();

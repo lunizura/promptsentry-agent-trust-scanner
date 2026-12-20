@@ -13,7 +13,7 @@ Measured with `node benchmark/run.mjs --write`.
 
 - Corpus: `benchmark/corpus.jsonl`, 168 items (88 malicious, 80 benign; en 114, id 52, mixed 2),
   SHA-256 `b51ff89cd9298acae8f5b7583263ecf5fb8cb5d452bc64887fff05eb07608e28`
-- Scanner: `scanner.js`, SHA-256 `7f2f1e20a1acaa773e72c925c168ccb18a20bc4c9dd1bb88f786fa6aa77caef3`
+- Scanner: `scanner.js`, SHA-256 `dd73ff7d83dd47c24734ebcdf4a14252f477f85a8fd3ea71e6ab8b6369ec046d`
 - API: `scanText(text, { source })` per item, using each item's labelled source.
 
 ## Decision rule

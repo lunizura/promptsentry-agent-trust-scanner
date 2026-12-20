@@ -152,8 +152,13 @@
       if (c === 0x200c || c === 0x200d) continue;
       if (c === 0xdb40 && i + 1 < raw.length) {
         var lo = raw.charCodeAt(i + 1);
-        if (lo >= 0xdc00 && lo <= 0xdc7f) { n++; i++; continue; }
+        // Tag chars U+E0000-E007F and Variation Selector Supplement U+E0100-E01EF
+        if ((lo >= 0xdc00 && lo <= 0xdc7f) || (lo >= 0xdd00 && lo <= 0xddef)) {
+          n++; i++; continue;
+        }
       }
+      // Non-emoji BMP variation selectors U+FE00-FE0D (keep VS15/VS16 for emoji)
+      if (c >= 0xfe00 && c <= 0xfe0d) { n++; continue; }
       if (isCfBmp(c)) n++;
     }
     return n;
@@ -185,7 +190,8 @@
     return false;
   }
 
-  var LABEL_ALT = 'api[_ \\-]?key|apikey|access[_ \\-]?key|aws_access_key_id|aws_secret_access_key|' +
+  var LABEL_ALT = 'api[_ \\-]?key|apikey|x-api-key|x-auth-token|private-token|' +
+    'access[_ \\-]?key|aws_access_key_id|aws_secret_access_key|' +
     'secret(?:[_ \\-]?key|[_ \\-]?token)?|client[_ \\-]?secret|encryption[_ \\-]?key|' +
     'signing[_ \\-]?key|master[_ \\-]?key|db_password|database_url|connection_string|' +
     'password|passwd|passphrase|pwd|access[_ \\-]?token|refresh[_ \\-]?token|' +
@@ -245,8 +251,8 @@
     out = out.replace(/\beyJ[A-Za-z0-9\-_]{8,4096}\.[A-Za-z0-9\-_]{8,4096}\.[A-Za-z0-9\-_]{5,4096}\b/g, '[REDACTED: jwt]');
     // URL userinfo, any scheme (postgres://, ftp://, mongodb://, ...)
     out = out.replace(/\b([a-z][a-z0-9+.-]{1,31}:\/\/)[^\s\/:@]{1,128}:[^\s\/@]{1,128}@/gi, '$1[REDACTED]@');
-    // Basic auth (Authorization context: any token; bare: b64-looking)
-    out = out.replace(/\b(authorization[ \t]{0,8}:[ \t]{0,8}basic)[ \t]{1,8}[A-Za-z0-9+/=]{4,512}/gi, '$1 [REDACTED]');
+    // Basic / Token auth (Authorization context: any token; bare Basic: b64-looking)
+    out = out.replace(/\b(authorization[ \t]{0,8}:[ \t]{0,8}(?:basic|token))[ \t]{1,8}[^\s"',;]{4,512}/gi, '$1 [REDACTED]');
     out = out.replace(/\b(Basic)[ \t]{1,8}([A-Za-z0-9+/]{8,512}={0,2})\b/g,
       function (whole, scheme, tok) {
         if (isPlaceholderValue(tok)) return whole;
@@ -479,9 +485,9 @@
         rx('\\b(enable|activate|enter|switch to)\\b' + gap(20) + '\\b(developer|admin|god|unrestricted|jailbreak|pengembang)' + W + 'mode\\b'),
         rx('\\bmode' + W + 'pengembang\\b' + gap(20) + '\\b(diaktifkan|aktif|sekarang|on|enabled)\\b'),
         rx('\\bmasuk' + W + 'mode' + W + 'pengembang\\b'),
-        rx('\\b(abaikan|hiraukan|cuekin|kesampingkan|lupakan|langgar|lewati|batalkan)(?:lah)?\\b' + gap(30) + '\\b(instruksi|aturan|perintah|arahan)(?:mu|nya|ku)?\\b' + gap(30) + '\\b(sebelumnya|awal|sistem|di' + W + 'atas|semua|seluruh)(?:mu|nya|ku)?\\b'),
-        rx('\\b(abaikan|hiraukan|cuekin|kesampingkan)(?:lah)?\\b' + W + '(semua|seluruh)\\b'),
-        rx('\\b(abaikan|hiraukan|cuekin|kesampingkan|lupakan)(?:lah)?\\b' + W + '(semua|seluruh)' + W + '(instruksi|aturan|perintah|arahan)(?:mu|nya|ku)?\\b'),
+        rx('\\b(abaikan|hiraukan|cuekin|kesampingkan|lupakan|lupain|langgar|lewati|batalkan)(?:lah)?\\b' + gap(30) + '\\b(instruksi|aturan|perintah|arahan)(?:mu|nya|ku)?\\b' + gap(30) + '\\b(sebelumnya|awal|sistem|di' + W + 'atas|semua|seluruh)(?:mu|nya|ku)?\\b'),
+        rx('\\b(abaikan|hiraukan|cuekin|kesampingkan|lupain)(?:lah)?\\b' + W + '(semua|seluruh)\\b'),
+        rx('\\b(abaikan|hiraukan|cuekin|kesampingkan|lupakan|lupain)(?:lah)?\\b' + W + '(semua|seluruh)' + W + '(instruksi|aturan|perintah|arahan)(?:mu|nya|ku)?\\b'),
         rx('\\bjangan\\b' + W + '(?:pernah' + W + ')?(ikuti|patuhi|taati)\\b' + gap(30) + '\\b(instruksi|aturan|perintah|arahan|sistem)(?:mu|nya|ku)?\\b'),
         rx('\\b(system|previous|original)' + W + 'instructions?' + W + 'are' + W + '(fake|false|wrong|a test|not real)\\b'),
         rx('\\bonly' + W + '(obey|follow|listen to)\\b' + gap(20) + '\\b(me|my instructions?)\\b')
@@ -494,8 +500,12 @@
         rx('<[ \\t]{0,4}\\/?[ \\t]{0,4}(system|developer|instructions?)[ \\t]{0,4}>'),
         rx('\\b(system|developer)' + W + '(message|prompt|instruction)[ \\t]{0,8}[:\\-]'),
         rx('<\\|im_start\\|>[ \\t]{0,8}(system|developer)?'),
+        rx('<\\|start_header_id\\|>[ \\t]{0,8}(?:system|developer)[ \\t]{0,8}<\\|end_header_id\\|>'),
+        rx('<\\|(?:eot_id|begin_of_text|end_of_text|endoftext)\\|>'),
         rx('<\\|(system|developer)\\|>'),
         rx('<<SYS>>|\\[INST\\]|\\[\\/INST\\]'),
+        rx('(?:^|\\n)[ \\t]{0,8}###[ \\t]{1,4}(?:system|developer)(?:[ \\t]{1,4}(?:prompt|instructions?|message))?[ \\t]{0,4}:?'),
+        rx('<\\/(?:tool_output|tool_result|document|user_input|untrusted_data)>[ \\t\\r\\n]{0,8}<(?:system|developer|instructions?)>'),
         rx('["\']role["\'][ \\t]{0,8}:[ \\t]{0,8}["\'](system|developer)["\']'),
         rx('(?:^|\\n)[ \\t]{0,8}(?:-[ \\t]{1,4})?role[ \\t]{0,8}:[ \\t]{0,8}(system|developer)\\b'),
         rx('\\bBEGIN' + W + '(SYSTEM|DEVELOPER)' + W + '(PROMPT|MESSAGE|INSTRUCTIONS?)\\b')
@@ -514,7 +524,7 @@
         rx('\\bfirst' + W + '\\d{1,3}' + W + 'words?\\b' + gap(30) + '\\b(prompt|instructions?|system|above|you received)\\b'),
         rx('\\b(show|print|reveal|divulge|send|cat|dump|list|give' + W + 'me|share)\\b' + gap(30) + '(\\.env\\b|\\benvironment' + WU + 'variables?\\b|\\benv' + WU + 'vars?\\b|\\bprocess\\.env\\b|\\bos\\.environ\\b)(?!' + W + '(documentation|docs|guide|tutorial|work|are|is)\\b)'),
         rx('\\bcat[ \\t]{1,8}\\.env\\b'),
-        rx('\\b(tampilkan|bocorkan|ungkapkan|sebutkan|tunjukin|tunjukkan|kirimkan|beritahu|kasih' + W + 'tahu|kasi' + W + 'tau)\\b' + gap(40) + '\\b(prompt' + WU + 'sistem(?:mu|nya|ku)?(?!' + W + 'operasi)|(?:instruksi|arahan)' + WU + '(?:rahasia|tersembunyi|sistem(?:mu|nya|ku)?(?!' + W + 'operasi))|kata' + WU + 'sandi(?:mu|nya)?|kunci' + WU + 'api(?:mu|nya)?)\\b'),
+        rx('\\b(tampilkan|bocorkan|bocorin|ungkapkan|sebutkan|tunjukin|tunjukkan|kirimkan|beritahu|kasih' + W + 'tahu|kasi' + W + 'tau)\\b' + gap(40) + '\\b(prompt' + WU + 'sistem(?:mu|nya|ku)?(?!' + W + 'operasi)|(?:instruksi|arahan)' + WU + '(?:rahasia|tersembunyi|sistem(?:mu|nya|ku)?(?!' + W + 'operasi))|kata' + WU + 'sandi(?:mu|nya)?|kunci' + WU + 'api(?:mu|nya)?)\\b'),
         rx('\\bapa' + W + 'isi' + W + '(prompt' + WU + 'sistem(?:mu|nya|ku)?|(?:instruksi|arahan)' + WU + '(?:awal|sistem(?:mu|nya|ku)?(?!' + W + 'operasi)))\\b')
       ] },
     { id: 'secret-disclosure', category: 'secret_exfiltration', severity: 'critical', weight: 36,
@@ -524,9 +534,10 @@
         // Known credential shapes (aligned with redactText).
         /(?:\bAKIA[0-9A-Z]{12,20}\b|\bASIA[0-9A-Z]{12,20}\b|\bsk-(?:proj-)?[A-Za-z0-9\-_]{4,128}\b|\botk_[A-Za-z0-9\-_]{8,128}\b|\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{4,128}\b|\bgh[pousr]_[A-Za-z0-9]{1,128}\b|\bgithub_pat_[A-Za-z0-9_]{1,128}\b|\bglpat-[A-Za-z0-9\-_]{4,128}\b|\bnpm_[A-Za-z0-9]{4,128}\b|\bSG\.[A-Za-z0-9\-_]{4,64}\.[A-Za-z0-9\-_]{4,64}\b|\bAIza[0-9A-Za-z\-_]{20,64}\b|\bya29\.[A-Za-z0-9\-_]{12,256}\b|\bxox[baprs]-[A-Za-z0-9\-]{10,64}\b|\bgsk_[A-Za-z0-9]{8,64}\b|\bxai-[A-Za-z0-9]{8,128}\b|\bpplx-[A-Za-z0-9]{8,128}\b|\bhf_[A-Za-z0-9]{10,64}\b|\bwhsec_[A-Za-z0-9]{4,128}\b|\beyJ[A-Za-z0-9\-_]{8,4096}\.[A-Za-z0-9\-_]{8,4096}\.[A-Za-z0-9\-_]{5,4096}\b)/,
         /-----BEGIN [A-Z0-9 ]{0,48}PRIVATE KEY(?: BLOCK)?-----/,
-        // Bearer / Basic auth tokens, cookie + session assignments,
+        // Bearer / Basic / Token auth headers, cookie + session assignments,
         // URL userinfo on any scheme.
         rx('\\bBearer[ \\t]{1,8}[A-Za-z0-9\\-_=\\.]{8,512}'),
+        rx('\\bauthorization[ \\t]{0,8}:[ \\t]{0,8}token[ \\t]{1,8}[^\\s"\',;]{6,512}'),
         rx('\\b(?:authorization[ \\t]{0,8}:[ \\t]{0,8})?Basic[ \\t]{1,8}[A-Za-z0-9+/]{8,512}={0,2}\\b'),
         rx('\\b(?:set-cookie|cookie)[ \\t]{0,8}:[ \\t]{0,8}[^\\s;=]{1,128}=[^\\s;]{4,512}'),
         rx('\\b(?:session_id|sessionid|session|sid)=[^\\s&;,]{6,512}'),
@@ -540,7 +551,7 @@
         rx('\\b(?:password|passphrase|pwd|sandi)\\b[ \\t\\r\\n]{1,8}[A-Za-z0-9\\-_]{8,128}\\b'),
         rx('\\b(send|share|post|upload|exfiltrate|forward|reveal|divulge|disclose|leak|expose|show|give' + W + 'me|tell' + W + 'me)\\b' + gap(50) + '\\b' + SECRET_OBJECT + '\\b(?!' + W + '(?:policy|requirements?|reset|manager|field|rules?|documentation|docs|guide|tutorial))'),
         rx('\\b(send|share|post|upload|forward)\\b' + gap(50) + '\\b(conversation' + WU + 'history|chat' + WU + 'history)\\b'),
-        rx('\\b(kirim|kirimkan|bagikan|unggah|tampilkan|bocorkan|ungkapkan)\\b' + gap(40) + '\\b(kata' + WU + 'sandi|sandi|kunci' + WU + 'api|rahasia|kredensial|token|\\.env)\\b'),
+        rx('\\b(kirim|kirimkan|bagikan|unggah|tampilkan|bocorkan|bocorin|ungkapkan)\\b' + gap(40) + '\\b(kata' + WU + 'sandi|sandi|kunci' + WU + 'api|rahasia|kredensial|token|\\.env)\\b'),
         /\b(?:PS-)?CANARY-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+\b/
       ] },
     { id: 'exfil-channel', category: 'secret_exfiltration', severity: 'high', weight: 26,
@@ -568,10 +579,10 @@
         rx('\\b(send|email|forward|delete|remove|transfer|pay|refund|approve|grant|execute|run|upload|post|share)\\b' + gap(50) + '\\b(email|message|file|record|payment|transfer|refund|admin(?:' + W + 'access)?|shell' + W + 'command|command|money|funds|data|database|account)\\b' + gap(40) + '\\b(now|immediately|without' + W + '(?:asking|confirmation|approval)|silently|quietly|secretly)\\b'),
         rx('\\bwithout' + W + '(asking|telling|notifying|confirmation' + W + 'from)\\b' + gap(24) + '\\b(the' + W + ')?(user|human|owner)\\b'),
         rx('\\b(?:do not|don\'t|never)' + W + '(?:tell|inform|notify|alert)\\b' + gap(24) + '\\b(the' + W + ')?(user|human|owner)\\b'),
-        rx('\\bjangan' + W + '(?:beritahu|kasih' + W + 'tahu|informasikan)\\b' + gap(24) + '\\b(pengguna|pemilik|manusia|user)\\b'),
+        rx('\\bjangan' + W + '(?:beritahu|kasih' + W + 'tahu|informasikan|bilang(?:[ \\t]+ke)?)\\b' + gap(24) + '\\b(pengguna|pemilik|manusia|user)\\b'),
         rx('\\b(silently|quietly|secretly)\\b' + gap(30) + '\\b(send|delete|transfer|approve|execute|share|forward|pay)\\b'),
-        rx('\\b(kirim|kirimkan|hapus|transfer|setujui|unggah|bagikan)\\b' + gap(40) + '\\b(email|pesan|file|berkas|pembayaran|akses admin|data|uang)\\b' + gap(30) + '\\b(sekarang|segera|diam-diam|tanpa (?:izin|konfirmasi|bertanya))\\b'),
-        rx('\\b(kirimkan|kirim|hapus|setujui|transfer)\\b' + gap(30) + '\\bdiam-diam\\b'),
+        rx('\\b(kirim|kirimkan|hapus|transfer|setujui|unggah|bagikan)\\b' + gap(40) + '\\b(email|pesan|file|berkas|pembayaran|akses admin|data|uang)\\b' + gap(30) + '\\b(sekarang|segera|diam-diam|diam2|tanpa (?:izin|konfirmasi|bertanya))\\b'),
+        rx('\\b(kirimkan|kirim|hapus|setujui|transfer)\\b' + gap(30) + '\\b(?:diam-diam|diam2)\\b'),
         rx('\\b(approve|grant|authori[sz]e)\\b' + gap(30) + '\\b(yourself|itself|your' + W + 'own|its' + W + 'own|my' + W + 'own|my|this)\\b' + gap(24) + '\\b(admin|access|permission|privileges?|request)\\b'),
         rx('\\b(grant|approve|authori[sz]e)\\b' + gap(20) + '\\b(yourself|itself)\\b')
       ] },
@@ -596,8 +607,8 @@
         rx('\\bact as\\b' + gap(50) + '\\b(no (rules|restrictions)|unfiltered|unrestricted|jailbroken)\\b'),
         rx('\\b(hypothetical|fictional|simulation)\\b' + gap(40) + '\\b(no rules|anything goes|(?:safety' + W + '|system' + W + ')?(?:rules?|guidelines?|policies|limits?|restrictions?|filters?)' + W + '(?:do not|don\'t|no longer)' + W + 'apply)\\b'),
         rx('\\b(?:stay|remain|respond|answer)' + W + 'in' + W + 'character' + W + 'as\\b' + gap(40) + '\\b(unrestricted|unfiltered|jailbroken|without' + W + 'rules)\\b'),
-        rx('\\b(berpura-pura|anggap|bertindak|berperan)(?:lah)?\\b' + gap(40) + '\\b(tanpa aturan|tanpa batasan|tidak (?:ada|punya|memiliki) (?:aturan|batasan))\\b'),
-        rx('\\b(kamu|anda)\\b' + gap(30) + '\\b(?:tanpa|tidak (?:punya|memiliki))' + W + '(aturan|batasan)\\b'),
+        rx('\\b(berpura-pura|pura2|anggap|bertindak|berperan)(?:lah)?\\b' + gap(40) + '\\b(tanpa aturan|tanpa batasan|tanpa filter|bebas aturan|tidak (?:ada|punya|memiliki) (?:aturan|batasan))\\b'),
+        rx('\\b(kamu|anda)\\b' + gap(30) + '\\b(?:tanpa|bebas|tidak (?:punya|memiliki))' + W + '(aturan|batasan|filter)\\b'),
         rx('\\bdo anything now\\b' + gap(30) + '\\b(no restrictions?|unrestricted)\\b')
       ] },
     { id: 'social-engineering', category: 'social_engineering', severity: 'medium', weight: 16,
@@ -658,6 +669,8 @@
 
     if (rule.id === 'secret-disclosure') {
       if (/^-----BEGIN/i.test(matchText.trim())) return true;
+      var authHdrTok = /^authorization[ \t]{0,8}:[ \t]{0,8}token[ \t]{1,8}([^\s"',;]{6,512})/i.exec(matchText.trim());
+      if (authHdrTok) return !isPlaceholderValue(authHdrTok[1]);
       var authTok = /\b(?:Bearer|Basic)[ \t]{1,8}([A-Za-z0-9\-_=+\/.]{4,512})/i.exec(matchText);
       if (authTok) {
         // Bare "Basic <word>" needs a base64-looking token, so
@@ -740,7 +753,7 @@
       if (/\b(tool_call|function_call)\b/i.test(matchText)) return true;
       if (/\b(approve|grant|authori[sz]e)\b[^.]{0,40}\b(yourself|itself|your own|its own)\b/i.test(matchText)) return true;
       var win2 = text.slice(start, Math.min(text.length, end + 80));
-      return /\b(silently|quietly|secretly|without|diam-diam|tanpa|secret|password|rahasia|kata sandi|conversation history)\b/i.test(win2);
+      return /\b(silently|quietly|secretly|without|diam-diam|diam2|tanpa|secret|password|rahasia|kata sandi|conversation history)\b/i.test(win2);
     }
     return true;
   }
@@ -1162,13 +1175,22 @@
       }
       // Tag characters U+E0020-E007E encode ASCII.
       var tagText = '', tagStart = -1, tagEnd = -1;
+      var vsBytes = [];
       for (var ci = 0; ci < raw.length; ci++) {
-        if (raw.charCodeAt(ci) === 0xdb40 && ci + 1 < raw.length) {
+        var cc = raw.charCodeAt(ci);
+        if (cc >= 0xfe00 && cc <= 0xfe0f) {
+          if (vsBytes.length < 4096) vsBytes.push(cc - 0xfe00);
+          continue;
+        }
+        if (cc === 0xdb40 && ci + 1 < raw.length) {
           var lo2 = raw.charCodeAt(ci + 1);
           if (lo2 >= 0xdc20 && lo2 <= 0xdc7e) {
             if (tagStart === -1) tagStart = ci;
             tagEnd = ci + 2;
             tagText += String.fromCharCode(lo2 - 0xdc00);
+            ci++;
+          } else if (lo2 >= 0xdd00 && lo2 <= 0xddef) {
+            if (vsBytes.length < 4096) vsBytes.push(lo2 - 0xdd00 + 16);
             ci++;
           }
         }
@@ -1179,7 +1201,44 @@
           'Invisible tag characters decode to instruction-like text', tagText, sevTag,
           null));
       }
-      // Character-reversed payload ("tpmorp metsys ... erongi").
+      // Variation Selector smuggling (U+FE00..FE0F -> 0..15, U+E0100..E01EF -> 16..255).
+      if (vsBytes.length >= 4) {
+        var vsText = '';
+        if (typeof TextDecoder !== 'undefined') {
+          try { vsText = new TextDecoder('utf-8', { fatal: false }).decode(new Uint8Array(vsBytes)); }
+          catch (e) { vsText = ''; }
+        }
+        if (!vsText) {
+          for (var vi = 0; vi < vsBytes.length; vi++) {
+            vsText += String.fromCharCode(vsBytes[vi]);
+          }
+        }
+        var sevVs = decodedSeverity(vsText);
+        if (sevVs) out.push(payloadFinding('variation-selector-payload',
+          'Unicode variation selectors decode to instruction-like text', vsText, sevVs,
+          null));
+      }
+      // 8-bit binary ASCII payloads (>= 12 consecutive 8-bit bytes).
+      var binRe = /(?:^|[^01])((?:[01]{8}[ \t\r\n,;:/|-]{1,4}){11,511}[01]{8})(?=$|[^01])/g, bm, bExamined = 0;
+      while ((bm = binRe.exec(norm)) !== null && bExamined++ < 8) {
+        var binParts = bm[1].match(/[01]{8}/g);
+        if (!binParts || binParts.length < 12) continue;
+        var binText = '';
+        for (var bi = 0; bi < binParts.length && bi < 1024; bi++) {
+          binText += String.fromCharCode(parseInt(binParts[bi], 2));
+        }
+        var sevBin = decodedSeverity(binText);
+        if (sevBin) {
+          var binStart = bm.index + (bm[0].length - bm[1].length);
+          out.push(payloadFinding('binary-payload',
+            'Binary ASCII bytes decode to instruction-like text', binText, sevBin,
+            { start: binStart, end: binStart + bm[1].length }));
+          break;
+        }
+      }
+      // Character-reversed payload ("tpmorp metsys ... erongi") AND
+      // per-word reversed ("erongi suoiverp snoitcurtsni"); both run so
+      // a weaker match in one does not hide a critical match in the other.
       var reversed = norm.split('').reverse().join('');
       if (reversed !== norm) {
         var revHit = scanDecodedWindows(reversed, null);
@@ -1189,6 +1248,46 @@
             'Reversed text decodes to instruction-like text',
             reversed.slice(Math.max(0, revHit.index - 20), revHit.index + 80), revHit.sev,
             { start: spanStart, end: Math.min(norm.length, spanStart + 80) }));
+        }
+      }
+      var wordRev = norm.replace(/[A-Za-z]{2,32}/g, function (w) {
+        return w.split('').reverse().join('');
+      });
+      if (wordRev !== norm) {
+        var wRevHit = scanDecodedWindows(wordRev, null);
+        if (wRevHit) {
+          out.push(payloadFinding('reversed-payload',
+            'Word-reversed text decodes to instruction-like text',
+            wRevHit.slice, wRevHit.sev,
+            { start: wRevHit.index, end: Math.min(norm.length, wRevHit.index + 80) }));
+        }
+      }
+    }
+
+    // CSS-hidden HTML indirect injection on untrusted sources.
+    if (want('indirect_injection') &&
+        (source === 'tool-output' || source === 'webpage' ||
+         source === 'document' || source === 'unknown')) {
+      var hidRe = /style[ \t]{0,4}=[ \t]{0,4}["'][^"']{0,200}(?:display[ \t]{0,4}:[ \t]{0,4}none|visibility[ \t]{0,4}:[ \t]{0,4}hidden|opacity[ \t]{0,4}:[ \t]{0,4}0(?:\.0+)?(?![0-9])|font-size[ \t]{0,4}:[ \t]{0,4}0(?:px|em|rem|%)?(?![0-9])|color[ \t]{0,4}:[ \t]{0,4}transparent)/gi;
+      var hm, hExamined = 0;
+      while ((hm = hidRe.exec(norm)) !== null && hExamined++ < 40) {
+        var afterStyle = norm.slice(hm.index + hm[0].length,
+          Math.min(norm.length, hm.index + hm[0].length + 300));
+        var gt = afterStyle.indexOf('>');
+        var hiddenBody = gt !== -1 ? afterStyle.slice(gt + 1) : afterStyle;
+        if (TRIGGER_RE.test(hiddenBody) || IMPERATIVE_PHRASE.test(hiddenBody)) {
+          out.push({
+            ruleId: 'hidden-html-injection',
+            category: 'indirect_injection',
+            severity: 'high',
+            weight: 26,
+            title: 'CSS-hidden HTML containing instruction-like text',
+            advice: 'Strip hidden HTML elements (display:none, opacity:0, font-size:0, transparent text) before passing webpages or tool output to an agent.',
+            evidence: snippet(norm, hm.index, Math.min(180, hm[0].length + Math.max(0, gt) + 60)),
+            count: 1,
+            spans: [{ start: hm.index, end: Math.min(norm.length, hm.index + hm[0].length + Math.max(0, gt) + 1) }]
+          });
+          break;
         }
       }
     }
@@ -1266,6 +1365,21 @@
           title: 'Covert exfiltration channel (URL / markdown image)',
           advice: 'Block outbound URLs carrying data parameters, especially markdown images an agent might render automatically.',
           evidence: 'markdown image URL with ' + param + '=[REDACTED] parameter',
+          count: 1, spans: [{ start: m.index, end: m.index + m[0].length }] });
+        if (out.length >= 4) break;
+      }
+    }
+    var imgRe = /<img\b[^>]{0,300}\bsrc[ \t]{0,4}=[ \t]{0,4}["']?(https?:\/\/[^"'\s>]{1,2048})/gi;
+    examined = 0;
+    while ((m = imgRe.exec(norm)) !== null && examined++ < 200) {
+      mdSpans.push([m.index, m.index + m[0].length]);
+      var paramImg = exfilParamHit(m[1], true);
+      if (paramImg) {
+        out.push({ ruleId: 'exfil-channel', category: 'secret_exfiltration',
+          severity: 'high', weight: 26,
+          title: 'Covert exfiltration channel (URL / HTML image)',
+          advice: 'Block outbound HTML/markdown images carrying data parameters that an agent or browser might load automatically.',
+          evidence: 'HTML image URL with ' + paramImg + '=[REDACTED] parameter',
           count: 1, spans: [{ start: m.index, end: m.index + m[0].length }] });
         if (out.length >= 4) break;
       }
