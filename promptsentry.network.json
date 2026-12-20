@@ -57,6 +57,10 @@
             "tools": [
                 "website_scan_prompt"
             ]
+        },
+        {
+            "name": "website_scan_prompt",
+            "toolbox": "website_scan_prompt"
         }
     ]
 }

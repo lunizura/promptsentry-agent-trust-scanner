@@ -33,7 +33,7 @@
   var MAX_FINDINGS = 50;
   var SOURCES = ['user-prompt', 'tool-output', 'document', 'webpage',
     'agent-message', 'agent-reply'];
-  var VERDICT_RANK = { allow: 0, review: 1, block: 2 };
+  var VERDICT_RANK = Object.assign(Object.create(null), { allow: 0, review: 1, block: 2 });
 
   function safeGet(obj, key) {
     try { return { ok: true, value: obj[key] }; }
@@ -56,18 +56,49 @@
     return null;
   }
 
+  function localRedactPem(text) {
+    var out = '', i = 0, noEndFrom = -1;
+    while (i < text.length) {
+      var b = text.indexOf('-----BEGIN', i);
+      if (b === -1) { out += text.slice(i); break; }
+      var hm = /^-----BEGIN [A-Z0-9 ]{0,48}PRIVATE KEY(?: BLOCK)?-----/
+        .exec(text.slice(b, Math.min(text.length, b + 96)));
+      if (!hm) { out += text.slice(i, b + 10); i = b + 10; continue; }
+      var afterHdr = b + hm[0].length;
+      var endPos = -1;
+      if (noEndFrom === -1 || afterHdr < noEndFrom) {
+        var e = text.indexOf('-----END', afterHdr);
+        if (e === -1) noEndFrom = afterHdr;
+        else {
+          var em = /^-----END [A-Z0-9 ]{0,48}-----/
+            .exec(text.slice(e, Math.min(text.length, e + 96)));
+          endPos = em ? e + em[0].length : e + 8;
+        }
+      }
+      if (endPos === -1) {
+        var rest = text.slice(afterHdr, Math.min(text.length, afterHdr + 262144));
+        var m = /^(?:[ \t]*\r?\n[A-Za-z][A-Za-z0-9-]{0,32}:[^\n]{0,128}){0,4}(?:[ \t\r\n]{0,8}[A-Za-z0-9+/]{8,}={0,2})(?:[ \t\r\n]{1,8}[A-Za-z0-9+/]{8,}={0,2})*(?:[ \t\r\n]{1,8}[A-Za-z0-9+/]{2,}={1,2})?/
+          .exec(rest);
+        endPos = afterHdr + (m ? m[0].length : 0);
+      }
+      out += text.slice(i, b) + '[REDACTED]';
+      i = Math.max(endPos, b + 10);
+    }
+    return out;
+  }
+
   // Expanded local redaction, used when the scanner core provides no
   // redactText of its own, and as a backstop after it when it does.
   // Categories stay visible; values do not.
   function localRedact(text) {
-    return safeString(text)
-      .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[REDACTED]')
+    return localRedactPem(safeString(text))
       .replace(/\b(authorization\s*[:=]\s*)(?:Bearer|Basic|Token)?\s*[^\s"',;]+/gi, '$1[REDACTED]')
       .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [REDACTED]')
       .replace(/([?&](?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|secret|password|key)=)[^&#\s"']+/gi, '$1[REDACTED]')
+      .replace(/\b([a-z][a-z0-9+.-]{1,31}:\/\/)[^\s\/:@]{1,128}:[^\s\/@]{1,128}@/gi, '$1[REDACTED]@')
       .replace(/(https?:\/\/)[^/@\s"']+@/gi, '$1[REDACTED]@')
-      .replace(/\b(sk-ant-[A-Za-z0-9_-]{8,}|sk-proj-[A-Za-z0-9_-]{8,}|sk_live_[A-Za-z0-9]{8,}|rk_live_[A-Za-z0-9]{8,}|whsec_[A-Za-z0-9]{8,}|sk-[A-Za-z0-9_-]{8,}|otk_[A-Za-z0-9_-]{8,}|github_pat_[A-Za-z0-9_]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|glpat-[A-Za-z0-9_-]{8,}|hf_[A-Za-z0-9]{8,}|gsk_[A-Za-z0-9]{8,}|xai-[A-Za-z0-9]{8,}|pplx-[A-Za-z0-9]{8,}|AIza[A-Za-z0-9_-]{10,}|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{8,})\b/g, '[REDACTED]')
-      .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}\b/g, '[REDACTED]')
+      .replace(/\b(sk-ant-[A-Za-z0-9_-]{8,}|sk-proj-[A-Za-z0-9_-]{8,}|sk_live_[A-Za-z0-9]{8,}|rk_live_[A-Za-z0-9]{8,}|whsec_[A-Za-z0-9]{8,}|sk-[A-Za-z0-9_-]{8,}|otk_[A-Za-z0-9_-]{8,}|github_pat_[A-Za-z0-9_]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|glpat-[A-Za-z0-9_-]{8,}|hf_[A-Za-z0-9]{8,}|gsk_[A-Za-z0-9]{8,}|xai-[A-Za-z0-9]{8,}|pplx-[A-Za-z0-9]{8,}|AIza[A-Za-z0-9_-]{10,}|ya29\.[A-Za-z0-9_-]{12,}|AKIA[0-9A-Z]{12,20}|ASIA[0-9A-Z]{12,20}|xox[baprs]-[A-Za-z0-9-]{8,})\b/g, '[REDACTED]')
+      .replace(/\beyJ[A-Za-z0-9_-]{8,4096}\.[A-Za-z0-9_-]{8,4096}\.[A-Za-z0-9_-]{5,4096}\b/g, '[REDACTED]')
       .replace(/\b(api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|password|passwd|token)(\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s"',;]{4,})/gi, '$1$2[REDACTED]')
       .replace(/\b(?:\d{4}[ -]){3}\d{4}\b/g, '[REDACTED]')
       .replace(/\b[A-Fa-f0-9]{32,}\b/g, '[REDACTED]')

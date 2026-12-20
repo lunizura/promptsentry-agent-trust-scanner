@@ -38,7 +38,6 @@ format; that is the whole claim.
 ## Run
 
 ```bash
-cd ~/workspace/open-agentic-promptsentry/site
 node serve.mjs --port 8080    # then open http://127.0.0.1:8080/
 # serve.mjs sends the CORS header on the agent files; python3 -m http.server
 # does not. Opening index.html directly also works for the scanner, with
@@ -66,7 +65,7 @@ output, Secret exfiltration, Bahasa Indonesia override, Encoded payload.
 | `agent-chat.js` | Assistant chat + AI model settings wiring (key in origin `localStorage`, deletable) |
 | `serve.mjs` | Local static server with `Access-Control-Allow-Origin: *` on agent files |
 | `_headers`, `_redirects`, `vercel.json` | Declared production CORS/hardening headers and the `/promptsentry` rewrite for Netlify/Cloudflare Pages and Vercel (unverified until deployed; GitHub Pages ignores all three — see Hosting) |
-| `tests/` | `scanner.test.js` (detector/runtime) + `conformance.test.mjs` (published files, junk-input action, scripted-model runtime, markers, local CORS serving) — see `../tests-plan.md` |
+| `tests/` | `scanner.test.js` (detector/runtime) + `conformance.test.mjs` (published files, junk-input action, scripted-model runtime, markers, local CORS serving) |
 | `package.json` | `npm test` / `npm run serve`; zero dependencies |
 
 ## Detector network
@@ -109,17 +108,19 @@ another static **HTTPS** host:
   `vercel.json` covers Vercel; other hosts need equivalent headers.
   Verify on the real deploy — declared headers are not evidence.
 - Network URL convention: `<site-base>/promptsentry` (folder holding
-  `agent-manifest.json`, then the network name). This needs a host that
-  can rewrite `/promptsentry` to `/index.html`: `_redirects` covers
-  Netlify/Cloudflare Pages, `vercel.json` covers Vercel.
-- **GitHub Pages warning:** GitHub Pages ignores `_headers`,
-  `_redirects` and `vercel.json`, and offers no rewrite rules, so
-  `/promptsentry` will 404 there (breaking the network URL convention)
-  and the hardening/CORS headers declared here will not be sent by
-  these files. Whatever CORS GitHub Pages itself sends must be verified
-  on the real deploy, including redirects. Prefer Netlify, Cloudflare
-  Pages or Vercel for this site, or accept and document the broken
-  `/promptsentry` route before claiming the convention works.
+  `agent-manifest.json`, then the network name). On Netlify/Cloudflare Pages
+  `_redirects` rewrites `/promptsentry` to `/index.html`, and on Vercel
+  `vercel.json` handles the rewrite. On GitHub Pages, `promptsentry/index.html`
+  (with `<base href="../">`) provides a static fallback served via a 301
+  redirect from `/promptsentry` to `/promptsentry/`.
+- **GitHub Pages caveat:** GitHub Pages ignores `_headers`, `_redirects`, and
+  `vercel.json` entirely, so none of the CSP, `X-Frame-Options`,
+  `Referrer-Policy`, `Permissions-Policy`, or custom CORS headers declared in
+  those files are sent by GitHub Pages. Only the `<meta>` CSP in HTML and
+  whatever headers GitHub Pages itself sends (including on the `/promptsentry`
+  301 redirect) apply — verify on the real deploy. Prefer Netlify, Cloudflare
+  Pages, or Vercel if you want full HTTP security/CORS headers and a rewrite
+  without a 301 redirect.
 - The BYOK provider must allow browser CORS and support tool calls;
   this is unverified for the default router from any real origin.
 - No `links.json`, bridge, MCP facade, or `.well-known` discovery: no
@@ -128,25 +129,25 @@ another static **HTTPS** host:
 ## Tests
 
 ```bash
-npm test    # scanner + conformance-shaped local checks; see ../tests-plan.md
+npm test    # scanner + conformance-shaped local checks
 ```
 
-Record results in the evidence table in `../SUBMISSION.md` §4 by copying
-the actual output of a run on the build being submitted. Do not quote a
-test count from memory or from an older build.
+Record test results directly from the actual output of a run on the build
+being submitted. Do not quote a test count from memory or from an older build.
 
 ## Conformance status (honest)
 
-Adapted locally against `../SPEC-CHECKLIST.md` (MVP Profile 0.3 and the
-official `conformance/check_site.mjs` criteria, read as text). The
-official checker has **not** been run against this site (cloned checker
-blocked by an execution-risk check; running it needs the owner approval),
-so **this site must not be described as conforming**, even though it is
-now deployed. Local tests mirror some file checks and the scripted page
-flow (fake key → tool call → final text), but a Stage 1 PASS, the
-real-model request, production CORS/HTTPS, and any cross-site call remain
-unverified until the site is deployed and the official checker is run on
-the public URL.
+Reviewed locally against MVP Profile 0.3 and the official
+`cognizant-ai-labs/agentic-web` `conformance/` rules (read as text). The
+official conformance checker (`conformance/check_site.mjs`) has **not** been
+run against this site (running it needs owner execution approval), so
+**this site must not be described as conforming**, even though it is
+deployed. Local tests mirror some file checks and the scripted page flow
+(fake key → tool call → final text), and `promptsentry.network.json` includes
+the `{"name":"website_scan_prompt","toolbox":"website_scan_prompt"}` entry
+expected by the reference runtime check (R1), but a Stage 1 PASS, real-model
+request, production cross-origin browser fetch, human demo, user testing,
+and any cross-site call remain unverified.
 
 ## Honest limits
 
@@ -156,7 +157,12 @@ content should still be passed to agents as data, not instructions. Use
 as a pre-flight gate alongside least-privilege tools and human approval
 for consequential actions. Authorised defensive use only. Network
 instructions are public by design; nothing sensitive lives in them.
-Detector precision/recall measured 19 Dec 2026 on a self-authored labelled
-corpus (`benchmark/`, 168 items, scanner untuned to it): precision 95.4%,
-recall 70.5%, F1 81.0% (flagged = review or block). Self-authored corpus,
-not an external benchmark — quote with that caveat, see `benchmark/RESULTS.md`.
+Detector precision/recall on the **self-authored** 168-item corpus
+(`benchmark/corpus.jsonl`, not an external benchmark):
+- Untuned baseline (commit `a60738a`): precision 95.4%, recall 70.5%,
+  F1 81.0%, accuracy 82.7% (TP 62, FP 3, TN 77, FN 26; flagged = review or block).
+- Post-audit hardened build (after general detector/morphology/obfuscation/FP
+  hardening informed by the baseline error analysis, **self-authored +
+  post-audit optimism bias**): precision 97.8%, recall 100.0%, F1 98.9%,
+  accuracy 98.8% (TP 88, FP 2, TN 78, FN 0). Do NOT quote the post-audit
+  numbers as blind or external benchmark performance; see `benchmark/RESULTS.md`.

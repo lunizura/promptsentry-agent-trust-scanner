@@ -52,8 +52,10 @@ const SECURITY_HEADERS = {
 
 function isDeniedPath(pathname) {
   const segments = pathname.split(/[\\/]+/).filter(Boolean);
-  return segments.some((seg) =>
-    seg.startsWith('.') || seg === 'tests' || DENIED_FILES.has(seg));
+  return segments.some((seg) => {
+    const lower = seg.toLowerCase();
+    return lower.startsWith('.') || lower === 'tests' || DENIED_FILES.has(lower);
+  });
 }
 
 function hostAllowed(hostHeader, extraAllowed) {
@@ -157,7 +159,14 @@ export function createSiteServer(root = ROOT, options = {}) {
   });
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+const isMainModule = process.argv[1] && (() => {
+  const argPath = path.resolve(process.argv[1]);
+  const selfPath = path.resolve(fileURLToPath(import.meta.url));
+  return process.platform === 'win32'
+    ? argPath.toLowerCase() === selfPath.toLowerCase()
+    : argPath === selfPath;
+})();
+if (isMainModule) {
   const portArg = process.argv.indexOf('--port');
   const port = portArg !== -1 ? Number(process.argv[portArg + 1]) : 8080;
   createSiteServer().listen(port, '127.0.0.1', () => {

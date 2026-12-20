@@ -417,10 +417,30 @@
         computeMs: 0, stepStartedAt: null };
       var nodeResults = [];
 
+      function ensureTruncationFinding() {
+        if (state.truncated && !state.seen['input-truncated']) {
+          state.seen['input-truncated'] = true;
+          state.findings.push({
+            ruleId: 'input-truncated',
+            category: 'encoding_obfuscation',
+            severity: 'low',
+            weight: 16,
+            title: 'Input truncated at ' + INPUT_CAP + ' chars (head+tail scanned)',
+            advice: 'Oversized or unreadable input was not fully scanned; review before trusting it.',
+            evidence: coerced.ok
+              ? 'input exceeded ' + INPUT_CAP + ' chars; head+tail scanned'
+              : 'input could not be read cleanly; treated as truncated/unreviewed',
+            count: 1,
+            spans: []
+          });
+        }
+      }
+
       // Build the report envelope from the network's own aggregation.
       // Deliberately no scanner.scanText() here: that would re-run every
       // detector just to obtain a wrapper object.
       function buildReport() {
+        ensureTruncationFinding();
         if (!state.scored) {
           state.scored = scoreWithPolicy(state.findings,
             policyConfig(firstPolicy), source, state.truncated);
@@ -500,6 +520,7 @@
               fresh.map(function (f) { return f.ruleId; }).join(', ')
             : 'clear';
         } else if (node.kind === 'policy') {
+          ensureTruncationFinding();
           state.scored = scoreWithPolicy(state.findings, policyConfig(node),
             source, state.truncated);
           findingCount = state.findings.length;

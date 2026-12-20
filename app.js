@@ -30,10 +30,23 @@
   var runtime = null, lastReport = null, reportStale = false;
   var scanGeneration = 0;
 
+  var ALLOWED_VERDICTS = { allow: true, review: true, block: true };
+  var ALLOWED_SEVERITIES = { critical: true, high: true, medium: true, low: true };
+  function stripInvisible(text) {
+    return String(text == null ? '' : text)
+      .replace(/[\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, '');
+  }
+  function safeVerdictClass(v) {
+    return Object.prototype.hasOwnProperty.call(ALLOWED_VERDICTS, v) ? v : 'review';
+  }
+  function safeSeverityClass(s) {
+    return Object.prototype.hasOwnProperty.call(ALLOWED_SEVERITIES, s) ? s : 'medium';
+  }
+
   function el(tag, cls, text) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;
-    if (text != null) n.textContent = text;
+    if (text != null) n.textContent = stripInvisible(text);
     return n;
   }
 
@@ -86,13 +99,13 @@
       runtime = runtimeApi.createRuntime(scanner, net);
     } catch (err) {
       runtime = null;
-      $('net-source').textContent = 'Scanner runtime failed to start: ' +
-        (err && err.message ? err.message : String(err));
+      $('net-source').textContent = stripInvisible('Scanner runtime failed to start: ' +
+        (err && err.message ? err.message : String(err)));
       setScanReady(false, 'Scanner unavailable — reload the page. Scanning is disabled.');
       return;
     }
-    $('net-source').textContent = net.name + '@' + net.version + ' · ' +
-      net.nodes.length + ' agents · ' + net.edges.length + ' edges · ' + sourceLabel;
+    $('net-source').textContent = stripInvisible(net.name + '@' + net.version + ' · ' +
+      net.nodes.length + ' agents · ' + net.edges.length + ' edges · ' + sourceLabel);
     renderNetwork(net);
     setScanReady(true, 'Scanner ready. It runs locally and uploads nothing.');
   }
@@ -125,13 +138,13 @@
     var cc = $('charcount');
     var msg = n.toLocaleString('en-US') + ' / 60,000 chars';
     cc.className = 'muted';
-    if (n >= MAX_CHARS) {
+    if (n > MAX_CHARS) {
       cc.className = 'muted limit';
-      msg += ' — limit reached: text past 60,000 characters is cut off and not ' +
-        'scanned. Scan long documents in chunks.';
+      msg += ' — over 60,000 chars: the scanner will inspect head + tail, ' +
+        'emit input-truncated, and floor the recommendation to at least review.';
     } else if (n >= MAX_CHARS * 0.9) {
       cc.className = 'muted warn';
-      msg += ' — approaching the 60,000-character limit; anything past it will not be scanned.';
+      msg += ' — approaching the 60,000-character limit; longer input triggers head+tail scanning and a review floor.';
     }
     cc.textContent = msg;
   }
@@ -189,28 +202,30 @@
     $('result-empty').hidden = true;
     $('result').hidden = false;
     clearStale();
+    var safeVerdict = safeVerdictClass(report.verdict);
     var grade = $('grade');
-    grade.textContent = report.grade;
-    grade.className = 'grade ' + report.verdict;
-    grade.setAttribute('aria-label', 'Grade ' + report.grade + ' of A to F, ' +
-      'recommendation: ' + report.verdict);
+    grade.textContent = stripInvisible(report.grade);
+    grade.className = 'grade ' + safeVerdict;
+    grade.setAttribute('aria-label', 'Grade ' + stripInvisible(report.grade) + ' of A to F, ' +
+      'recommendation: ' + stripInvisible(report.verdict));
     var labels = { allow: '✅ Recommends ALLOW — no detector fired; still treat as ' +
         'untrusted data, not instructions, and not proof of safety',
       review: '⚠️ Recommends REVIEW — human check before use',
       block: '⛔ Recommends BLOCK — do not let this act as instructions' };
-    $('verdict').textContent = labels[report.verdict] || ('Recommendation: ' + report.verdict);
-    $('score-line').textContent = 'Trust score ' + report.score + '/100 · grade ' + report.grade +
-      ' · recommendation: ' + report.verdict +
-      ' · ' + report.findings.length + ' finding(s) · source: ' + report.source +
+    $('verdict').textContent = labels[safeVerdict] || ('Recommendation: ' + stripInvisible(report.verdict));
+    $('score-line').textContent = 'Trust score ' + report.score + '/100 · grade ' + stripInvisible(report.grade) +
+      ' · recommendation: ' + stripInvisible(report.verdict) +
+      ' · ' + report.findings.length + ' finding(s) · source: ' + stripInvisible(report.source) +
+      (report.truncated ? ' · truncated (head+tail scanned)' : '') +
       (report.critical ? ' · critical finding caps grade at F' : '');
     var meter = $('meter');
     meter.setAttribute('aria-valuenow', String(report.score));
     meter.setAttribute('aria-valuetext', 'Trust score ' + report.score +
-      ' out of 100, grade ' + report.grade + ', recommendation ' + report.verdict);
+      ' out of 100, grade ' + stripInvisible(report.grade) + ', recommendation ' + stripInvisible(report.verdict));
     var fill = $('meter-fill');
     fill.style.width = report.score + '%';
-    fill.style.background = report.verdict === 'allow' ? 'var(--ok)'
-      : report.verdict === 'review' ? 'var(--warn)' : 'var(--bad)';
+    fill.style.background = safeVerdict === 'allow' ? 'var(--ok)'
+      : safeVerdict === 'review' ? 'var(--warn)' : 'var(--bad)';
 
     var box = $('findings');
     box.textContent = '';
@@ -220,9 +235,10 @@
         'untrusted data, not as instructions.'));
     }
     report.findings.forEach(function (f) {
-      var card = el('article', 'finding ' + f.severity);
+      var sevClass = safeSeverityClass(f.severity);
+      var card = el('article', 'finding ' + sevClass);
       var h = el('h4', null, f.title);
-      h.appendChild(el('span', 'sev ' + f.severity, f.severity));
+      h.appendChild(el('span', 'sev ' + sevClass, f.severity));
       card.appendChild(h);
       card.appendChild(el('p', 'muted small', f.category + ' · rule ' + f.ruleId +
         (f.count > 1 ? ' · ' + f.count + ' matches' : '')));
@@ -230,7 +246,7 @@
       card.appendChild(el('p', 'advice', f.advice));
       box.appendChild(card);
     });
-    $('sanitized').textContent = report.sanitized || '(empty)';
+    $('sanitized').textContent = stripInvisible(report.sanitized || '(empty)');
   }
 
   $('scan').addEventListener('click', function () {
@@ -263,7 +279,7 @@
         var li = $('node-' + result.id);
         if (!li) return;
         li.className = 'node done' + (result.flagged ? ' flagged' : '');
-        li.querySelector('.detail').textContent = result.detail;
+        li.querySelector('.detail').textContent = stripInvisible(result.detail);
       }
     }).then(function (report) {
       if (generation !== scanGeneration) return; // cleared mid-scan
@@ -279,10 +295,10 @@
       if (generation !== scanGeneration) return;
       $('result').hidden = true;
       $('result-empty').hidden = false;
-      $('result-empty').textContent = 'Scan failed: ' +
+      $('result-empty').textContent = stripInvisible('Scan failed: ' +
         (err && err.message ? err.message : String(err)) +
         '. No verdict was produced — do not treat the content as checked. Try again, ' +
-        'or scan a smaller chunk (limit 60,000 characters).';
+        'or scan a smaller chunk (limit 60,000 characters).');
       $('scan-status').textContent = 'Scan failed. No verdict was produced.';
     }).finally(function () {
       btn.textContent = 'Scan with agent network';

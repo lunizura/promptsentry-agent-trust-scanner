@@ -49,7 +49,7 @@
       </select>
     </div>
     <label for="input">Content to scan</label>
-    <textarea id="input" rows="11" spellcheck="false" maxlength="60000"
+    <textarea id="input" rows="11" spellcheck="false"
       aria-describedby="charcount input-limit-note"
       placeholder="Paste a prompt, tool result, document excerpt, webpage text or agent message…"></textarea>
     <div class="row spread">
@@ -62,9 +62,11 @@
         <button type="button" class="chip" data-example="encoded">Encoded payload</button>
       </span>
     </div>
-    <p class="muted small" id="input-limit-note">Limit: 60,000 characters. Longer text
-      is cut off at the limit, so scan long documents in chunks — anything past the
-      limit is not checked.</p>
+    <p class="muted small" id="input-limit-note">Limit: 60,000 characters scanned in full.
+      Longer text is not silently dropped: the scanner inspects the first and last halves
+      (head + tail, 60,000 characters total), adds an <code>input-truncated</code> finding,
+      and floors the recommendation to at least <strong>review</strong> so an unscanned
+      middle can never pass clean.</p>
     <div class="row">
       <button type="button" id="scan" class="primary" disabled
         aria-describedby="scan-status">Scan with agent network</button>
@@ -167,7 +169,7 @@
       session instead, use a low-limit key, and delete it when done.</p>
 
     <h3>Chat with the assistant</h3>
-    <div id="chat-log" class="chat-log" aria-live="polite" aria-label="Assistant conversation">
+    <div id="chat-log" class="chat-log" tabindex="0" aria-live="polite" aria-label="Assistant conversation">
       <p class="chat-msg assistant"><b>Assistant:</b> Paste content and tell me where it came from, and I can run the deterministic PromptSentry scanner on it and explain the result. My explanation can be wrong — the scanner's grade and recommendation in step 3 are the part to rely on.</p>
     </div>
     <label for="chat-input">Message to the assistant</label>

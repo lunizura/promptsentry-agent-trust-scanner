@@ -49,7 +49,7 @@ button{font:inherit;cursor:pointer;border-radius:9px;padding:10px 16px;border:1p
 button.primary{background:linear-gradient(90deg,var(--accent),var(--accent2));color:#0b1020;
   font-weight:800;border:none;padding:12px 20px}
 button.primary:hover{filter:brightness(1.08)}
-button.primary:disabled{opacity:.55;cursor:wait}
+button.primary:disabled{opacity:.55;cursor:not-allowed}
 button.ghost{background:transparent;color:var(--text)}
 button.ghost:hover{background:var(--card2)}
 .chip{background:var(--card2);color:var(--muted);padding:5px 10px;font-size:.82rem;border-radius:999px}
@@ -101,6 +101,7 @@ pre{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padd
 .cols p{color:var(--muted);font-size:.93rem}
 code{background:var(--bg2);padding:1px 6px;border-radius:6px;font-size:.88em}
 footer{padding:18px 20px 34px}
+#ai-base-url,#ai-model,#ai-key{flex:1;min-width:220px}
 @media (max-width:820px){
   .grid{grid-template-columns:1fr}.cols{grid-template-columns:1fr}
   .hero{padding:32px 0 18px}.card{padding:16px}
@@ -109,10 +110,10 @@ footer{padding:18px 20px 34px}
   .examples{flex-direction:row}
   .verdict-row{flex-direction:column;align-items:flex-start}
   .meter{width:100%}
-  select,input,button{width:100%}
+  select,input,button{width:100%;min-height:44px}
   .chip{width:auto;min-height:44px;padding:10px 14px;
     display:inline-flex;align-items:center}
-  #ai-base-url,#ai-model,#ai-key{min-width:0}
+  #ai-base-url,#ai-model,#ai-key{flex:none;min-width:0;width:100%}
   .grade{width:76px;height:76px;font-size:2.6rem}
 }
 @media (prefers-reduced-motion:reduce){
@@ -126,4 +127,3 @@ footer{padding:18px 20px 34px}
 .chat-msg.error{border-color:var(--bad);color:var(--bad)}
 .chat-tool{margin:0;color:var(--accent);font-size:.84rem;
   font-family:ui-monospace,Menlo,monospace;word-break:break-word}
-#ai-base-url,#ai-model,#ai-key{flex:1;min-width:220px}

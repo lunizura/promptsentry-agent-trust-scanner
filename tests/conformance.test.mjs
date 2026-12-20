@@ -910,3 +910,122 @@ test('agent-chat: pre-send local secret warning via scanner', async () => {
   assert.equal(exact.runChatCalls.length, 0);
   assert.match(exact.confirmCalls.at(-1), /contains your API key/);
 });
+
+test('audit: reference runtime toolbox entry matches manifest and validates strictly', () => {
+  const tb = network.tools.find((t) => t.name === 'website_scan_prompt');
+  assert.ok(tb, 'website_scan_prompt toolbox entry present');
+  assert.equal(tb.toolbox, 'website_scan_prompt');
+  const fbTb = agentRuntime.FALLBACK.network.tools.find((t) => t.name === 'website_scan_prompt');
+  assert.deepEqual(fbTb, tb);
+  const badToolbox = clone(network);
+  badToolbox.tools.push({ name: 'website_unlisted', toolbox: 'website_unlisted' });
+  assert.ok(agentRuntime.validateNetwork(badToolbox, manifest, 'promptsentry_assistant')
+    .some((e) => /website_ toolbox entry/.test(e)));
+  const reservedTb = clone(network);
+  reservedTb.tools.push({ name: 'custom_tool', toolbox: '__proto__' });
+  assert.ok(agentRuntime.validateNetwork(reservedTb, manifest, 'promptsentry_assistant')
+    .some((e) => /toolbox name is reserved or invalid/.test(e)));
+});
+
+test('audit: SSRF/metadata router hosts blocked, apiKey control chars refused, encoded key scrubbed', async () => {
+  for (const bad of [
+    'http://0.0.0.0:8080/v1',
+    'https://0.0.0.0/v1',
+    'http://[::]:8080/v1',
+    'https://[::]/v1',
+    'http://169.254.169.254/latest/meta-data',
+    'https://169.254.169.254/v1',
+  ]) {
+    assert.ok(agentRuntime.validateRouterUrl(bad, 'router'), 'validateRouterUrl should reject ' + bad);
+    assert.throws(() => agentRuntime.routerEndpoint(bad), /non-routable|link-local|https/, 'routerEndpoint should reject ' + bad);
+  }
+  assert.equal(agentRuntime.routerEndpoint('http://[::1]:8080/v1'),
+    'http://[::1]:8080/v1/chat/completions');
+  let calls = 0;
+  for (const badKey of ['sk-abc\r\nX-Evil: 1', 'sk-abc\x00def', 'sk-abc def', 'sk-abc\u202e']) {
+    await assert.rejects(agentRuntime.runChat({
+      message: 'hi', apiKey: badKey, manifest, network,
+      fetchFn: async () => { calls++; },
+    }), (err) => /invalid whitespace, control, or non-ASCII/.test(err.message) && !err.message.includes('sk-abc'));
+  }
+  assert.equal(calls, 0);
+  const rawKey = 'otk_a/b+c=d123';
+  const scrubbed = agentRuntime.scrubSecrets('err ' + encodeURIComponent(rawKey) + ' ' + rawKey, rawKey);
+  assert.ok(!scrubbed.includes(rawKey));
+  assert.ok(!scrubbed.includes(encodeURIComponent(rawKey)));
+  const longJwt = 'eyJ' + 'a'.repeat(600) + '.' + 'b'.repeat(600) + '.' + 'c'.repeat(80);
+  assert.ok(!agentRuntime.scrubSecrets('tok ' + longJwt).includes(longJwt));
+  assert.ok(!actions.localRedact('tok ' + longJwt).includes(longJwt));
+  const pgp = '-----BEGIN PGP PRIVATE KEY BLOCK-----\nVersion: GnuPG\n\nSECRETKEYMATERIAL1234567890\n-----END PGP PRIVATE KEY BLOCK-----';
+  assert.ok(!agentRuntime.scrubSecrets(pgp).includes('SECRETKEYMATERIAL'));
+  assert.ok(!actions.localRedact(pgp).includes('SECRETKEYMATERIAL'));
+  assert.ok(!actions.localRedact('postgres://admin:s3cr3t@db.example/app').includes('s3cr3t'));
+  const t0 = Date.now();
+  actions.localRedact('-----BEGIN PRIVATE KEY-----\n' + 'A'.repeat(20000));
+  assert.ok(Date.now() - t0 < 500, 'localRedact PEM bounded');
+});
+
+test('audit: agent-chat clears saved state on delete and scrubs exact key in user bubble', async () => {
+  const store = new Map([['promptsentry-byok-v1', JSON.stringify({
+    baseUrl: 'https://api.otari.ai/api/v1',
+    model: 'alibaba/qwen3.8-flash', apiKey: 'saved-secret-key-999',
+    routerOrigin: 'https://api.otari.ai' })]]);
+  const chat = loadChat({
+    protocol: 'file:',
+    storage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+    },
+    confirmImpl: () => true,
+  });
+  await flush();
+  chat.els['chat-input'].value = 'oops my key is saved-secret-key-999';
+  chat.els['chat-send'].dispatch('click');
+  await flush();
+  assert.ok(!textOf(chat.els['chat-log']).includes('saved-secret-key-999'),
+    'exact API key scrubbed from user chat bubble');
+  chat.els['ai-delete'].dispatch('click');
+  assert.equal(chat.els['ai-key'].value, '');
+  assert.equal(store.has('promptsentry-byok-v1'), false);
+  // Changing router after delete must not warn about the old bound origin
+  chat.els['ai-base-url'].value = 'https://new.example/v1';
+  chat.els['ai-base-url'].dispatch('input');
+  chat.els['ai-key'].value = 'brand-new-key-123';
+  chat.els['ai-key'].dispatch('input');
+  const before = chat.confirmCalls.length;
+  chat.els['ai-save'].dispatch('click');
+  assert.equal(chat.confirmCalls.length, before, 'no stale origin warning after delete');
+});
+
+test('audit: serve.mjs denies uppercase sensitive paths on case-insensitive FS and keeps CSP valid (no invalid IPv6 wildcard)', async () => {
+  const { createSiteServer } = await import('../serve.mjs');
+  const server = createSiteServer(root);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    for (const p of ['/PACKAGE.JSON', '/SERVE.MJS', '/TESTS/scanner.test.js']) {
+      const res = await fetch(base + p);
+      assert.equal(res.status, 403, p);
+      const csp = res.headers.get('content-security-policy');
+      assert.match(csp, /connect-src 'self' https: http:\/\/127\.0\.0\.1:\* http:\/\/localhost:\*/);
+      assert.ok(!csp.includes('[::1]'), 'CSP must not contain invalid IPv6 literal source');
+    }
+  } finally {
+    server.close();
+  }
+  for (const file of ['index.html', 'promptsentry/index.html', '_headers', 'vercel.json']) {
+    const text = read(file);
+    assert.ok(!text.includes('http://[::1]:*'), file + ' must not contain invalid CSP IPv6 source');
+  }
+});
+
+test('audit: UI removes maxlength silent truncation, keeps promptsentry/index.html in sync, chat-log focusable', () => {
+  const rootHtml = read('index.html');
+  const subHtml = read('promptsentry/index.html');
+  assert.ok(!/maxlength="60000"/.test(rootHtml), 'root index.html must not silently truncate #input');
+  assert.ok(!/maxlength="60000"/.test(subHtml), 'promptsentry/index.html must not silently truncate #input');
+  assert.match(rootHtml, /id="chat-log"[^>]*tabindex="0"/);
+  assert.equal(rootHtml, subHtml.replace(/<base href="\.\.\/">\r?\n/, ''),
+    'promptsentry/index.html must stay identical to index.html except <base href="../">');
+});

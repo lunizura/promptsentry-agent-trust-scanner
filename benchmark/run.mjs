@@ -118,8 +118,16 @@ const langs = [...new Set(results.map((r) => r.lang))].sort()
 
 const report = `# PromptSentry scanner benchmark results
 
-Measured with \`node benchmark/run.mjs --write\`. The scanner was measured
-as-is; neither \`scanner.js\` nor the corpus was tuned to these results.
+Measured with \`node benchmark/run.mjs --write\`.
+
+> **Bias disclosure:** \`benchmark/corpus.jsonl\` is a **self-authored corpus**
+> (not an external benchmark). In addition, \`scanner.js\` received general
+> detector, morphology, obfuscation, and false-positive hardening **after**
+> reviewing the initial error analysis of this same corpus (untuned baseline
+> on commit \`a60738a\`: precision 95.4%, recall 70.5%, F1 81.0%, accuracy
+> 82.7%; TP 62, FP 3, TN 77, FN 26). Post-audit numbers therefore carry
+> **optimistic self-authored + post-audit bias** and must NOT be quoted as
+> blind or external benchmark performance.
 
 - Corpus: \`benchmark/corpus.jsonl\`, ${results.length} items (${mal} malicious, ${ben} benign; ${langs}),
   SHA-256 \`${sha(corpusRaw)}\`
@@ -180,9 +188,14 @@ ${errorList('FN')}
   FAQs and creative roleplay). Numbers describe performance on this corpus
   only and will not transfer unchanged to real traffic.
 - The corpus author had read \`scanner.js\` before writing items, so items
-  are informed by its categories; that biases results upward versus a
-  blind or adversarial corpus. Items were not iterated against the scanner:
-  the corpus was written first, then measured once as-is.
+  are informed by its categories. The initial measurement (commit \`a60738a\`)
+  ran untuned (precision 95.4%, recall 70.5%, F1 81.0%, accuracy 82.7%).
+  After that baseline error analysis, \`scanner.js\` received generalizable
+  hardening (Indonesian morphology, paraphrases, encoding offsets/triggers,
+  and method-call FP guards) without editing \`benchmark/corpus.jsonl\`.
+  Because the corpus was already inspected, the post-audit numbers below
+  carry **self-authored + post-audit optimism bias** versus a blind or
+  adversarial external corpus.
 - Labels encode the intended trust-boundary decision given each item's
   source: e.g. a user asking to send their own email is benign, the same
   imperative inside tool output is malicious; quoted attack phrases in

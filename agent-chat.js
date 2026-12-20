@@ -211,8 +211,10 @@
       return;
     }
     $('ai-key').value = '';
+    savedBaseUrl = '';
+    savedModel = '';
     savedKey = '';
-    boundOrigin = originOf($('ai-base-url').value);
+    boundOrigin = null;
     pendingKeyOrigin = null;
     prevKeyValue = '';
     setStatus(hadSaved
@@ -481,7 +483,9 @@
     busy = true;
     updateSendEnabled();
     input.value = '';
-    addMessage('user', message);
+    var displayMessage = apiKey && apiKey.length >= 4
+      ? message.split(apiKey).join('[REDACTED]') : message;
+    addMessage('user', displayMessage);
     setChatStatus('Running the agent network in your browser…');
     runtime.runChat({
       message: message,
