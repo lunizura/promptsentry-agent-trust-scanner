@@ -1,5 +1,12 @@
 # PromptSentry — Agent Trust Scanner (static site)
 
+**Live demo:** <https://lunizura.github.io/promptsentry-agent-trust-scanner/>
+
+<p align="center">
+  <img src="screenshots/desktop-1440x900.png" alt="PromptSentry Agent Trust Scanner desktop UI" width="49%" />
+  <img src="screenshots/desktop-poisoned-scan.png" alt="PromptSentry poisoned tool-output scan verdict" width="49%" />
+</p>
+
 Local static single-page site: a **passive content trust scanner**. Paste a
 prompt, tool output, document/RAG chunk, webpage text, agent-to-agent
 message, or agent reply, and a deterministic detector network returns a
